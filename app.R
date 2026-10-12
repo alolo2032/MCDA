@@ -1,0 +1,1027 @@
+library(shiny)
+library(bslib)
+library(readxl)
+library(writexl)
+library(bsicons)
+
+# Explicitly map the www/ folder (styles.css, pitt_logo.png) to the "www/"
+# URL path. Shiny does this automatically when an app is launched via the
+# "Run App" button or shiny::runApp("folder"), but NOT when the script is
+# just Source'd -- that mode has no way to know where the app's own folder
+# is, so www/ silently fails to load. This line removes that dependency:
+# it works either way, as long as the R session's working directory is set
+# to the folder containing this app.R (and its www/ subfolder) when the
+# script runs.
+#
+# Wrapped in tryCatch so a missing/misplaced www/ folder produces an
+# unstyled-but-working app plus a clear console message, instead of an
+# error that kills the app before it can even draw the first page. If you
+# see the warning below, run getwd() in the console and confirm it matches
+# the folder containing this app.R and its www/ subfolder.
+tryCatch(
+  addResourcePath("www", "www"),
+  error = function(e) {
+    warning(
+      "Couldn't find the www/ folder (styles.css, pitt_logo.png) at the current ",
+      "working directory ('", getwd(), "'). The app will still run, but without ",
+      "styling or the logo. Fix: run setwd() to the folder containing app.R and ",
+      "www/, or launch via the \"Run App\" button instead of Source.",
+      call. = FALSE
+    )
+  }
+)
+
+policies <- data.frame(
+  id   = c("flavor", "tax", "registry", "t21"),
+  name = c("Flavor ban", "ENDS tax (10%)", "ENDS registry", "T21 enforcement"),
+  description = c(
+    "A flavor ban would stop the sale of any tobacco product with flavors, including menthol.",
+    "A tax on ENDS products would increase the price of ENDS products using a tax. The specifics of the tax approach are left up to the state, but we assume that the tax would raise the cost of ENDS products by about 10%.",
+    "An ENDS registry would require tobacco retailers to only sell ENDS products that are FDA approved and exist in the registry.",
+    "Increasing Tobacco 21 enforcement would increase the number of random inspections conducted to fine tobacco retailers who sell to underage buyers. Tobacco 21 is a federal law that prevents the sale of tobacco to anyone under the age of 21, and most states also have their own, additional T21 policy."
+  ),
+  # Shown under "Evidence & notes" on the Policy descriptions page. Edit
+  # these strings directly to fill them in -- use "\n" for a paragraph
+  # break within one policy's text.
+  evidence = c(
+    "[insert evidence here]",
+    "[insert evidence here]",
+    "[insert evidence here]",
+    "[insert evidence here]"
+  ),
+  stringsAsFactors = FALSE
+)
+
+criteria <- data.frame(
+  id = c("data_gap", "other_states", "evidence", "priority_pop",
+         "industry_pushback", "preemption", "budget",
+         "public_support", "branch_support", "legislature_support", "partners_aligned"),
+  name = c(
+    "Our state data show a gap in outcomes",
+    "Other states have enacted the policy",
+    "Existing evidence that the policy works",
+    "Addresses needs in priority populations",
+    "Likely tobacco industry pushback",
+    "Local policy action is preempted",
+    "Projected budgetary impact",
+    "The public's support for the policy",
+    "Our branch's support for the policy",
+    "The state legislature's support for the policy",
+    "Tobacco control partners are aligned"
+  ),
+  description = c(
+    "Extent to which state data indicate a gap between desired and actual tobacco use outcomes. Data could be quantitative or qualitative and be from state or local sources.",
+    "Whether or not similar states and localities have experience enacting the policy.",
+    "The strength of evidence (quantity and quality) regarding the policy's potential effects on tobacco outcomes across the population.",
+    "The policy is focused on needs in priority populations, as defined by your state or the CDC. A focus on priority populations could potentially reduce health inequities.",
+    "Likely pushback from the tobacco industry, for example through media campaigns or litigation.",
+    "Whether localities are prohibited from enacting stricter tobacco control policies than the state.",
+    "The projected impacts of the policy on state or agency budgets and spending (e.g., infrastructure changes, staffing).",
+    "The extent of public support for the policy. This information could be identified through focus groups, surveys, or other routes.",
+    "Extent of support from the executive branch for this policy, including departmental leadership and the governor's office.",
+    "Legislative support for the policy, whether passed through the legislature or by executive order.",
+    "Tobacco control partners are in alignment on the policy issue, including their support and available capacity (staffing, resources) to support implementation and enforcement."
+  ),
+  category = c(
+    "Data and evidence", "Data and evidence", "Data and evidence", "Data and evidence",
+    "Logistical/process", "Logistical/process", "Logistical/process",
+    "Expected policy support", "Expected policy support", "Expected policy support", "Expected policy support"
+  ),
+  default_weight = c(12, 3, 18, 18, 1, 7, 4, 7, 8, 13, 9),
+  stringsAsFactors = FALSE
+)
+
+## Pitt-branded, colorblind-safe palette: each category gets its own hue
+## family (blue / gold / warm red) from the official Pitt brand guide, with
+## criteria inside a family ordered light -> dark so they stay distinguishable
+## by lightness alone, not just hue (helps under red-green color blindness
+## and for low-vision viewers).
+crit_colors <- setNames(
+  c(
+    # Data and evidence -- Pitt blue family
+    "#003594",  # data_gap            Pitt Royal Blue
+    "#66B2E3",  # other_states        Accent Light Blue
+    "#00205B",  # evidence            Secondary Medium Blue (darkest -- flagship criterion)
+    "#DBEEFF",  # priority_pop        Secondary New Sky
+    # Logistical/process -- Pitt gold family
+    "#B87333",  # industry_pushback   Secondary Bronze
+    "#FFB81C",  # preemption          Pitt Gold
+    "#FFE939",  # budget              Accent Golden Haze
+    # Expected policy support -- Pitt warm-red family
+    "#770538",  # public_support      Accent Merlot
+    "#FF5B45",  # branch_support      Accent Infrared
+    "#F7911E",  # legislature_support Accent Orange
+    "#FFDECD"   # partners_aligned    Accent White Peach
+  ),
+  criteria$id
+)
+
+# One accent color per criteria category (matches the hue family already
+# used inside crit_colors), reused for section dividers on the Criteria and
+# Weights pages so the grouping reads as color, not just as text.
+category_colors <- c(
+  "Data and evidence"       = "#003594",  # Pitt Royal Blue
+  "Logistical/process"      = "#C98A00",  # deepened Pitt Gold (legible as text/border)
+  "Expected policy support" = "#770538"   # Pitt Merlot
+)
+
+## =========================================================================
+## ==========================  SCORING FUNCTION  ===========================
+## =========================================================================
+## Everything that defines how a policy's score is actually calculated
+## lives in this one block: the rating scale, which criteria run backwards,
+## the theoretical ceiling, and the pure math itself. Every place elsewhere
+## in the app that needs a score -- the Scoring grid, the Results report,
+## the boost/drag callouts -- ultimately reads from here; nothing re-derives
+## the scoring rules on its own.
+
+# Rating scale: None/Low/Medium/High -> 0/1/2/3. This is the only place
+# that mapping is defined; everything else (dropdowns, labels, the backend
+# scores-file parser) reads from this same vector.
+score_choices <- c("None" = "0", "Low" = "1", "Medium" = "2", "High" = "3")
+
+# Same four ratings, plus a genuinely blank option at the front -- used
+# only for the Scoring page's dropdowns, so a criterion/policy cell with no
+# value in the backend scores file can show blank (prompting someone to
+# fill it in) instead of silently defaulting to a guessed rating.
+SCORE_GRID_CHOICES <- setNames(c("", unname(score_choices)), c("", names(score_choices)))
+
+# These three criteria run backwards from the rest: a "High" rating on
+# industry pushback, preemption, or budgetary impact is a bad sign for a
+# policy, not a good one. Scores for these are flipped (raw score 0-3
+# becomes 3-raw) before weighting, so "None" contributes the most and
+# "High" contributes the least -- everywhere the score is computed from.
+REVERSE_CODED <- c("industry_pushback", "preemption", "budget")
+
+# The highest (and, trivially, lowest) a policy could ever score. Because
+# every rating runs 0-3 and weights are always normalized to sum to 1, the
+# weighted sum can never exceed 3 (every criterion maxed out at once) or
+# fall below 0 (every criterion at its worst at once) -- see the
+# "Theoretical Best-Worst" proof for the full argument. This is a fixed
+# mathematical property of the model, not a tunable setting.
+MAX_POSSIBLE <- 3
+
+# effective_score(): applies the reverse-coding flip. Takes a raw 0-3
+# rating and whether that criterion is reverse-coded, returns the score
+# actually used in the weighted sum. This is the ENTIRE reverse-coding
+# mechanism -- the one line every other "is this policy doing well on
+# this criterion" judgment in the app ultimately depends on.
+effective_score <- function(raw_score, is_reverse) {
+  ifelse(is_reverse, 3 - raw_score, raw_score)
+}
+
+# compute_scores(): the pure scoring function, with no Shiny/reactive
+# dependency -- just plain vectors in, a data.frame out. This is the
+# weighted-sum model itself: normalize the weights, flip the reverse-coded
+# raw scores into effective scores, multiply, and return both the inputs
+# and the result for one policy so callers can explain "why" as well as
+# "what".
+#   raw_scores   named numeric vector (one 0-3 rating per included
+#                criterion id; names = criterion ids)
+#   weights_raw  named numeric vector of raw weights (e.g. 0-100 points),
+#                same criterion ids as raw_scores, any order
+# Returns a data.frame, one row per criterion: raw_score, is_reverse,
+# weight_pct (the normalized weight, as a percentage of the included
+# total), and weighted_contribution (what that criterion adds to the
+# policy's total score, 0-3 scale).
+compute_scores <- function(raw_scores, weights_raw) {
+  ids <- names(raw_scores)
+  weights_raw <- weights_raw[ids]  # align order to raw_scores
+  w_norm <- if (sum(weights_raw) > 0) weights_raw / sum(weights_raw) else weights_raw
+  is_rev <- ids %in% REVERSE_CODED
+  eff <- effective_score(raw_scores, is_rev)
+  data.frame(
+    criterion_id = ids,
+    raw_score = unname(raw_scores),
+    is_reverse = is_rev,
+    weight_pct = unname(w_norm) * 100,
+    weighted_contribution = unname(eff * w_norm),
+    stringsAsFactors = FALSE
+  )
+}
+## =========================  END SCORING FUNCTION  ========================
+## =========================================================================
+
+# Small helper: a heading with a Bootstrap icon in front of it (used on every
+# page for quicker visual scanning / a less form-like feel).
+page_heading <- function(icon_name, text) {
+  div(class = "dst-heading", bs_icon(icon_name), h2(text))
+}
+
+# ---- Jargon glossary -------------------------------------------------
+# Wraps the first occurrence of a known acronym in a block of text with a
+# dotted-underline <abbr>, so hovering (or tapping, on touch devices that
+# support it) shows a plain-language definition right where the term first
+# appears, instead of sending someone to go look it up.
+GLOSSARY <- list(
+  "ENDS" = "Electronic Nicotine Delivery Systems \u2014 vapes, e-cigarettes, and similar devices.",
+  "T21"  = "Tobacco 21 \u2014 the law setting the minimum legal sales age for tobacco products at 21."
+)
+
+glossify <- function(text) {
+  parts <- list(text)
+  for (term in names(GLOSSARY)) {
+    new_parts <- list()
+    done <- FALSE
+    for (p in parts) {
+      if (!done && is.character(p) && grepl(term, p, fixed = TRUE)) {
+        m <- regexpr(term, p, fixed = TRUE)
+        idx <- m[1]; len <- attr(m, "match.length")
+        before <- substr(p, 1, idx - 1)
+        after  <- substr(p, idx + len, nchar(p))
+        if (before != "") new_parts[[length(new_parts) + 1]] <- before
+        new_parts[[length(new_parts) + 1]] <- tags$abbr(class = "glossary-term", title = GLOSSARY[[term]], term)
+        if (after != "") new_parts[[length(new_parts) + 1]] <- after
+        done <- TRUE
+      } else {
+        new_parts[[length(new_parts) + 1]] <- p
+      }
+    }
+    parts <- new_parts
+  }
+  parts
+}
+
+# Small helper: a colored dot matching a criterion's legend/chart color, used
+# next to its name on the Weights and Scoring pages so the color mapping is
+# learned before the person ever reaches the results page.
+crit_dot <- function(cid) {
+  span(class = "legend-dot", style = sprintf("background:%s;", crit_colors[[cid]]))
+}
+
+compute_initial_weights <- function(included_ids) {
+  base <- setNames(criteria$default_weight, criteria$id)
+  included_base_sum <- sum(base[included_ids])
+  excluded_sum <- 100 - included_base_sum
+  n <- length(included_ids)
+  add <- if (n > 0) excluded_sum / n else 0
+  raw <- base[included_ids] + add
+  rounded <- round(raw)
+  diff <- 100 - sum(rounded)
+  if (diff != 0 && n > 0) {
+    max_id <- names(raw)[which.max(raw)]
+    rounded[max_id] <- rounded[max_id] + diff
+  }
+  rounded
+}
+
+## ---- Backend scores file -------------------------------------------------
+## Instead of a visible upload control, the app looks for a fixed .xlsx file
+## sitting next to app.R and loads it automatically on startup. To update the
+## scores, replace/edit this file on the server and restart the app (or just
+## refresh the session if it's re-read per session, see below) -- end users
+## never see a file picker.
+SCORES_FILE_PATH <- "scores_data.xlsx"
+
+parse_score_val <- function(raw_s) {
+  if (length(raw_s) == 0 || is.na(raw_s)) return(NA_character_)
+  if (is.numeric(raw_s)) {
+    if (!is.na(raw_s) && round(raw_s) %in% 0:3) return(as.character(round(raw_s)))
+    return(NA_character_)
+  }
+  txt <- tolower(trimws(as.character(raw_s)))
+  if (txt == "") return(NA_character_)
+  nm_idx <- match(txt, tolower(names(score_choices)))
+  if (!is.na(nm_idx)) return(unname(score_choices[nm_idx]))
+  if (txt %in% score_choices) return(txt)
+  NA_character_
+}
+
+## Reads a scores workbook from disk and returns a nested list
+## matched[[criterion_id]][[policy_id]] -> "0".."3", plus bookkeeping info.
+## Returns list(error = "...") if the file is missing or can't be parsed --
+## callers should treat that as "fall back to the built-in default scores"
+## rather than surfacing anything to the end user.
+read_scores_file <- function(path) {
+  if (!file.exists(path)) {
+    return(list(error = sprintf("No scores file found at '%s'.", path)))
+  }
+  tryCatch({
+    df <- readxl::read_excel(path)
+    norm_names <- tolower(trimws(names(df)))
+    names(df) <- norm_names
+
+    policy_col <- norm_names[grepl("polic", norm_names)][1]
+    if (is.na(policy_col)) stop("Couldn't find a 'Policy' column in the file.")
+
+    crit_cols <- setdiff(norm_names, policy_col)
+    col_to_cid <- sapply(crit_cols, function(cn) {
+      idx <- which(tolower(criteria$name) == cn)
+      if (length(idx) == 0) idx <- which(tolower(criteria$id) == cn)
+      if (length(idx) == 0) return(NA_character_)
+      criteria$id[idx[1]]
+    })
+    names(col_to_cid) <- crit_cols
+    unmatched_cols <- crit_cols[is.na(col_to_cid)]
+    matched_cols <- crit_cols[!is.na(col_to_cid)]
+
+    matched <- list()          # matched[[cid]][[pid]] <- sval
+    unmatched_rows <- c()
+
+    for (i in seq_len(nrow(df))) {
+      raw_p <- trimws(as.character(df[[policy_col]][i]))
+      pid <- policies$id[tolower(policies$name) == tolower(raw_p)]
+      if (length(pid) == 0) pid <- policies$id[tolower(policies$id) == tolower(raw_p)]
+      if (length(pid) == 0) { unmatched_rows <- c(unmatched_rows, raw_p); next }
+      pid <- pid[1]
+
+      for (cn in matched_cols) {
+        cid <- col_to_cid[[cn]]
+        sval <- parse_score_val(df[[cn]][i])
+        if (is.na(sval)) next  # blank/unreadable cell -> leave default in place
+        if (is.null(matched[[cid]])) matched[[cid]] <- list()
+        matched[[cid]][[pid]] <- sval
+      }
+    }
+
+    list(matched = matched, unmatched_rows = unique(unmatched_rows),
+         unmatched_cols = unmatched_cols, n = nrow(df))
+  }, error = function(e) list(error = conditionMessage(e)))
+}
+
+step_ids    <- c("intro", "example", "policy_desc", "criteria", "weights", "scoring", "results", "next_steps")
+step_labels <- c("Introduction", "Example use case", "Policy descriptions", "Criteria", "Weights", "Scoring", "Ranking", "What to do now")
+
+# "What you'll do next" timeline on the Introduction page. Each entry maps
+# to a real step, so clicking it jumps straight there.
+intro_timeline <- list(
+  list(step = "example",     label = "See how the tool works with a walkthrough example"),
+  list(step = "policy_desc", label = "Read the four policy options"),
+  list(step = "criteria",    label = "Choose which criteria matter in your state"),
+  list(step = "weights",     label = "Weigh those criteria by importance"),
+  list(step = "scoring",     label = "Score each policy, criterion by criterion"),
+  list(step = "results",     label = "Review the ranked results")
+)
+
+
+ui <- page_fillable(
+  theme = bs_theme(version = 5, primary = "#003594", base_font = font_google("Inter")),
+  tags$head(tags$link(rel = "stylesheet", type = "text/css", href = "www/styles.css")),
+  layout_sidebar(
+    sidebar = sidebar(
+      title = div(class = "sidebar-brand",
+                  div(class = "sidebar-logo-wrap",
+                      tags$img(src = "www/pitt_logo.png", class = "sidebar-logo",
+                               alt = "University of Pittsburgh",
+                               onerror = "this.parentElement.style.display='none'")),
+                  div(class = "sidebar-title-text", "Tobacco Policy DST")
+      ),
+      width = 250,
+      bg = "#00205B",
+      fg = "#DCE6F5",
+      uiOutput("toc"),
+      div(class = "sidebar-reset-wrap",
+          actionButton("reset_app", tagList(bs_icon("arrow-counterclockwise"), "Reset to defaults"),
+                       class = "btn-reset-sidebar"))
+    ),
+    uiOutput("main_content")
+  )
+)
+
+server <- function(input, output, session) {
+  
+  current_step <- reactiveVal("intro")
+  
+  # Tracks which criterion IDs already have a slider<->number sync observer
+  # registered, so re-rendering the Weights page doesn't stack up duplicate
+  # observers every time the criteria selection or weights change.
+  weight_sync_registered <- new.env()
+  
+  observeEvent(input$goto_step, current_step(input$goto_step))
+  observeEvent(input$nav_next, {
+    idx <- match(current_step(), step_ids)
+    if (idx < length(step_ids)) current_step(step_ids[idx + 1])
+  })
+  observeEvent(input$nav_back, {
+    idx <- match(current_step(), step_ids)
+    if (idx > 1) current_step(step_ids[idx - 1])
+  })
+  
+  # Reset to defaults: confirm first, since this clears any criteria
+  # selections, weights, and scores the person has changed, then reload
+  # the whole session so every input goes back to its starting state.
+  observeEvent(input$reset_app, {
+    showModal(modalDialog(
+      title = "Reset to defaults?",
+      "This clears any criteria selections, weights, and scores you've changed, and starts the tool over from the beginning.",
+      footer = tagList(
+        modalButton("Cancel"),
+        actionButton("reset_confirm", "Reset", class = "btn-primary")
+      )
+    ))
+  })
+  
+  observeEvent(input$reset_confirm, {
+    removeModal()
+    session$reload()
+  })
+  
+  output$toc <- renderUI({
+    idx_current <- match(current_step(), step_ids)
+    tagList(lapply(seq_along(step_ids), function(i) {
+      id <- step_ids[i]
+      cls <- if (id == current_step()) "toc-step active"
+      else if (i < idx_current) "toc-step done"
+      else "toc-step"
+      marker <- if (i < idx_current) "\u2713" else as.character(i)
+      div(class = cls,
+          onclick = sprintf("Shiny.setInputValue('goto_step', '%s', {priority: 'event'})", id),
+          span(class = "num", marker),
+          step_labels[i])
+    }))
+  })
+  
+  included_criteria <- reactive({
+    on <- vapply(criteria$id, function(cid) isTRUE(input[[paste0("switch_", cid)]]), logical(1))
+    criteria$id[on]
+  })
+  
+  weight_total <- reactive({
+    ids <- included_criteria()
+    vals <- sapply(ids, function(id) input[[paste0("w_", id)]])
+    vals <- vals[!sapply(vals, is.null)]
+    sum(unlist(vals))
+  })
+  
+  # ---- results(): gathers this session's inputs (which criteria are
+  # included, their weights, and every policy's ratings) and hands them to
+  # compute_scores() -- the actual scoring math lives there, up in the
+  # SCORING FUNCTION block near the top of this file, not here. This
+  # reactive's only job is Shiny plumbing: reading input$... values and
+  # reshaping the result into one combined data.frame across all policies.
+  results <- reactive({
+    ids <- included_criteria()
+    w_raw <- sapply(ids, function(id) input[[paste0("w_", id)]])
+    w_raw <- w_raw[!sapply(w_raw, is.null)]
+    if (length(w_raw) == 0) return(NULL)
+    names(w_raw) <- ids
+    w_raw <- unlist(w_raw)
+    
+    do.call(rbind, lapply(policies$id, function(pid) {
+      s_num <- sapply(ids, function(cid) {
+        v <- input[[paste0("s_", pid, "_", cid)]]
+        # A blank ("not yet scored") selection counts as 0, same as if the
+        # input didn't exist yet -- it shouldn't drag the score down any
+        # further than a genuine "None" would, just not add anything either.
+        if (is.null(v) || v == "") 0 else as.numeric(v)
+      })
+      names(s_num) <- ids
+      cbind(policy_id = pid, compute_scores(s_num, w_raw))
+    }))
+  })
+  
+  # ---- Backend scores load (no user-facing upload UI) -----------------
+  # Reads SCORES_FILE_PATH once per session at startup. If the file is
+  # missing or fails to parse, uploaded_scores stays empty and every
+  # scoring cell just shows blank, ready to be filled in by hand -- nothing
+  # is shown to the person using the tool either way.
+  
+  startup_result <- read_scores_file(SCORES_FILE_PATH)
+  uploaded_scores <- reactiveVal(
+    if (is.null(startup_result$error)) startup_result$matched else list()
+  )
+  if (!is.null(startup_result$error)) {
+    message("Backend scores file not loaded: ", startup_result$error)
+  }
+  
+  # ---------------------------------------------------------------------
+  
+  output$weight_sliders <- renderUI({
+    ids <- included_criteria()
+    defaults <- compute_initial_weights(ids)
+    
+    # Register a one-time two-way sync between each criterion's slider and
+    # its exact numeric field (dragging updates the number; typing updates
+    # the slider position).
+    for (id in ids) {
+      if (is.null(weight_sync_registered[[id]])) {
+        weight_sync_registered[[id]] <- TRUE
+        local({
+          cid <- id
+          slider_input_id <- paste0("w_slider_", cid)
+          number_input_id <- paste0("w_", cid)
+          
+          observeEvent(input[[slider_input_id]], {
+            val <- input[[slider_input_id]]
+            if (!is.null(val) && !identical(val, input[[number_input_id]])) {
+              updateNumericInput(session, number_input_id, value = val)
+            }
+          }, ignoreInit = TRUE)
+          
+          observeEvent(input[[number_input_id]], {
+            val <- input[[number_input_id]]
+            if (!is.null(val) && !is.na(val) && !identical(val, input[[slider_input_id]])) {
+              updateSliderInput(session, slider_input_id, value = val)
+            }
+          }, ignoreInit = TRUE)
+        })
+      }
+    }
+    
+    header <- fluidRow(
+      column(6, div(class = "cat-label", "Criterion")),
+      column(4, div(class = "cat-label", "Weight")),
+      column(2, div(class = "cat-label", "Exact"))
+    )
+    rows <- list()
+    current_cat <- NULL
+    for (id in ids) {
+      cat_i  <- criteria$category[criteria$id == id]
+      accent <- category_colors[[cat_i]]
+      if (!identical(cat_i, current_cat)) {
+        current_cat <- cat_i
+        rows[[length(rows) + 1]] <- div(class = "cat-label weight-cat-label",
+                                         style = sprintf("color:%s;", accent), current_cat)
+      }
+      label <- criteria$name[criteria$id == id]
+      rows[[length(rows) + 1]] <- fluidRow(
+        class = "weight-row", style = sprintf("border-left:3px solid %s; padding-left:8px;", accent),
+        column(6, div(style = "display:flex; align-items:center; gap:8px;", crit_dot(id), label)),
+        column(4, sliderInput(paste0("w_slider_", id), NULL, min = 0, max = 100,
+                              value = defaults[[id]], step = 1, ticks = FALSE, width = "100%")),
+        column(2, numericInput(paste0("w_", id), NULL, value = defaults[[id]], min = 0, max = 100, step = 1))
+      )
+    }
+    tagList(header, rows)
+  })
+  
+  output$weight_total_box <- renderUI({
+    total <- weight_total()
+    diff  <- 100 - total
+    ok <- isTRUE(diff == 0)
+    status <- if (ok) {
+      "\u2014 balanced"
+    } else if (diff > 0) {
+      sprintf("\u2014 %d point%s left to allocate", diff, if (diff == 1) "" else "s")
+    } else {
+      sprintf("\u2014 %d point%s over, take some back to balance", abs(diff), if (abs(diff) == 1) "" else "s")
+    }
+    div(class = paste("total-box", if (ok) "ok" else "warn", "total-box-sticky"),
+        sprintf("Total: %s / 100 %s", total, status))
+  })
+  
+  output$scoring_grid <- renderUI({
+    ids <- included_criteria()
+    if (length(ids) == 0) return(div(class = "dst-hint", "No criteria selected \u2014 go back and check at least one criterion."))
+    
+    weights <- vapply(ids, function(id) {
+      v <- input[[paste0("w_", id)]]
+      if (is.null(v)) 0 else as.numeric(v)
+    }, numeric(1))
+    names(weights) <- ids
+    ids <- ids[order(-weights)]
+    
+    header <- fluidRow(class = "weight-row score-header-row",
+                       column(3, div(class = "cat-label", "Criterion")),
+                       column(1, div(class = "cat-label", "Weight")),
+                       lapply(policies$id, function(pid) column(2, strong(policies$name[policies$id == pid])))
+    )
+    up_scores <- uploaded_scores()
+    
+    rows <- lapply(ids, function(cid) {
+      cells <- lapply(policies$id, function(pid) {
+        override <- up_scores[[cid]][[pid]]
+        # No value for this policy/criterion in the backend scores file ->
+        # leave the dropdown genuinely blank (not a guessed/random default),
+        # so it's visually obvious to the team which cells still need a
+        # rating entered.
+        val <- if (!is.null(override)) override else ""
+        column(2,
+               if (val == "") div(class = "unscored-flag", "\u25CF"),
+               selectInput(paste0("s_", pid, "_", cid), NULL,
+                           choices = SCORE_GRID_CHOICES, selected = val, width = "100%"))
+      })
+      fluidRow(class = "weight-row",
+               column(3, div(style = "display:flex; align-items:center; gap:8px;",
+                             crit_dot(cid), criteria$name[criteria$id == cid])),
+               column(1, span(style = "font-family:monospace;color:var(--ink-soft);", weights[[cid]])),
+               cells
+      )
+    })
+    div(class = "score-grid-scroll",
+        div(class = "score-grid-sticky-head", header),
+        tagList(rows))
+  })
+  
+  output$report_summary <- renderUI({
+    contrib <- results()
+    if (is.null(contrib)) return(NULL)
+    
+    totals <- aggregate(weighted_contribution ~ policy_id, contrib, sum)
+    totals$policy_name <- policies$name[match(totals$policy_id, policies$id)]
+    totals <- totals[order(-totals$weighted_contribution), ]
+    totals$pct <- pmax(0, pmin(100, 100 * totals$weighted_contribution / MAX_POSSIBLE))
+    n_policies <- nrow(totals)
+    
+    # Headline: name the top and bottom scorer, each with its biggest driver.
+    top_pid  <- totals$policy_id[1]
+    top_seg  <- contrib[contrib$policy_id == top_pid, ]
+    top_seg  <- top_seg[order(-top_seg$weighted_contribution), ]
+    top_seg$cname <- criteria$name[match(top_seg$criterion_id, criteria$id)]
+    top_seg$eff_score <- effective_score(top_seg$raw_score, top_seg$is_reverse)
+    top_drivers <- head(top_seg$cname[top_seg$eff_score >= 2], 2)
+    
+    headline <- sprintf("%s scored highest at %.0f%%%s.",
+                         totals$policy_name[1], totals$pct[1],
+                         if (length(top_drivers) > 0) sprintf(", driven mainly by %s", paste(top_drivers, collapse = " and ")) else "")
+    
+    if (n_policies > 1) {
+      low_pid <- totals$policy_id[n_policies]
+      low_seg <- contrib[contrib$policy_id == low_pid, ]
+      low_seg <- low_seg[order(low_seg$weighted_contribution), ]
+      low_seg$cname <- criteria$name[match(low_seg$criterion_id, criteria$id)]
+      low_seg$eff_score <- effective_score(low_seg$raw_score, low_seg$is_reverse)
+      low_drags <- head(low_seg$cname[low_seg$eff_score == 1], 2)
+      
+      headline <- paste0(headline, sprintf(" %s scored lowest at %.0f%%%s.",
+                          totals$policy_name[n_policies], totals$pct[n_policies],
+                          if (length(low_drags) > 0) sprintf(", held back by %s", paste(low_drags, collapse = " and ")) else ""))
+    }
+    
+    # Flag it when the top score(s) are close enough that "highest" shouldn't
+    # be read as a clear-cut winner -- 5 percentage points is a judgment call,
+    # adjust here if your team wants a tighter or looser bar.
+    closeness_note <- NULL
+    if (n_policies > 1) {
+      gap <- totals$pct[1] - totals$pct[2]
+      if (gap <= 5) {
+        tied_names <- totals$policy_name[totals$pct >= totals$pct[1] - 5]
+        closeness_note <- if (round(gap) == 0) {
+          sprintf("%s are essentially tied \u2014 treat this as a close call, not a clear winner.",
+                  paste(tied_names, collapse = " and "))
+        } else {
+          sprintf("%s are within %d percentage points of each other \u2014 treat this as a close call, not a clear winner.",
+                  paste(tied_names, collapse = " and "), round(gap))
+        }
+      }
+    }
+    
+    # Transparency: say plainly how many of the 11 possible criteria this
+    # particular comparison actually used, since a reader with no other
+    # context has no way to know the team dropped some.
+    ids <- included_criteria()
+    excluded_names <- criteria$name[!(criteria$id %in% ids)]
+    inclusion_note <- if (length(excluded_names) == 0) {
+      sprintf("This comparison used all %d available criteria.", nrow(criteria))
+    } else {
+      sprintf("This comparison used %d of %d available criteria; %s %s not included.",
+              length(ids), nrow(criteria), paste(excluded_names, collapse = ", "),
+              if (length(excluded_names) == 1) "was" else "were")
+    }
+    
+    div(class = "report-summary",
+        div(class = "report-summary-title", "At a glance"),
+        p(class = "report-summary-headline", headline),
+        if (!is.null(closeness_note))
+          div(class = "report-summary-note", bs_icon("exclamation-diamond-fill"), closeness_note),
+        p(class = "report-summary-meta", inclusion_note)
+    )
+  })
+  
+  output$policy_reports <- renderUI({
+    contrib <- results()
+    if (is.null(contrib)) return(NULL)
+    
+    totals <- aggregate(weighted_contribution ~ policy_id, contrib, sum)
+    totals$policy_name <- policies$name[match(totals$policy_id, policies$id)]
+    totals <- totals[order(-totals$weighted_contribution), ]
+    n_policies <- nrow(totals)
+    
+    cards <- lapply(seq_len(n_policies), function(i) {
+      pid   <- totals$policy_id[i]
+      rank  <- i
+      total <- totals$weighted_contribution[i]
+      pct   <- max(0, min(100, 100 * total / MAX_POSSIBLE))
+      pname <- totals$policy_name[i]
+      pdesc <- policies$description[policies$id == pid]
+      
+      seg <- contrib[contrib$policy_id == pid, ]
+      seg <- seg[order(-seg$weighted_contribution), ]
+      seg$cname <- criteria$name[match(seg$criterion_id, criteria$id)]
+      seg$label <- names(score_choices)[match(as.character(seg$raw_score), score_choices)]
+      # The "effective" rating already has reversal applied (see REVERSE_CODED
+      # above), so this split works the same way for every criterion: a
+      # Medium/High effective rating is a good sign, a None/Low effective
+      # rating is a concern -- regardless of which raw rating was typed in.
+      seg$eff_score <- effective_score(seg$raw_score, seg$is_reverse)
+      
+      describe_item <- function(j) {
+        if (seg$is_reverse[j]) {
+          sprintf("%s \u2014 rated %s (lower is the better outcome here)", seg$cname[j], seg$label[j])
+        } else {
+          sprintf("%s \u2014 rated %s", seg$cname[j], seg$label[j])
+        }
+      }
+      
+      # A rating that contributes exactly zero isn't the same as one actively
+      # hurting the score -- it's just not a factor either way. Splitting
+      # those out keeps "what pulled it down" honest: only ratings that
+      # contribute *something*, just less than a Medium/High would, land there.
+      boost_idx   <- which(seg$eff_score >= 2)
+      boost_idx   <- boost_idx[order(-seg$weighted_contribution[boost_idx])]
+      drag_idx    <- which(seg$eff_score == 1)
+      drag_idx    <- drag_idx[order(seg$weighted_contribution[drag_idx])]
+      neutral_idx <- which(seg$eff_score == 0)
+      neutral_idx <- neutral_idx[order(-seg$weight_pct[neutral_idx])]
+      
+      boost_items <- if (length(boost_idx) > 0) lapply(boost_idx, function(j) tags$li(describe_item(j))) else
+        list(tags$li(class = "driver-empty", "Nothing rated Medium or High yet."))
+      drag_items <- if (length(drag_idx) > 0) lapply(drag_idx, function(j) tags$li(describe_item(j))) else
+        list(tags$li(class = "driver-empty", "Nothing rated Low \u2014 no clear weak spots."))
+      neutral_items <- if (length(neutral_idx) > 0) lapply(neutral_idx, function(j) tags$li(describe_item(j))) else NULL
+      
+      lead <- sprintf("%s ranked #%d of %d, scoring %.0f%% of the strongest possible case (%.1f of %d points).",
+                       pname, rank, n_policies, pct, total, MAX_POSSIBLE)
+      
+      table_rows <- lapply(seq_len(nrow(seg)), function(j) {
+        cid <- seg$criterion_id[j]
+        tags$tr(
+          tags$td(class = "pr-td-crit",
+                  span(class = "legend-dot", style = sprintf("background:%s;", crit_colors[[cid]])),
+                  seg$cname[j]),
+          tags$td(class = "pr-td-rating", seg$label[j]),
+          tags$td(class = "pr-td-weight", sprintf("%.0f%%", seg$weight_pct[j])),
+          tags$td(class = "pr-td-contrib", sprintf("%.2f", seg$weighted_contribution[j]))
+        )
+      })
+      
+      div(class = "policy-report-card",
+          div(class = "policy-report-header",
+              div(class = paste("policy-report-badge", if (rank == 1) "top"), rank),
+              div(class = "policy-report-heading",
+                  div(class = "policy-report-name", glossify(pname)),
+                  div(class = "policy-report-score",
+                      sprintf("%.0f", pct), span(class = "rank-score-unit", "%"))
+              )
+          ),
+          p(class = "policy-report-desc", glossify(pdesc)),
+          p(class = "policy-report-lead", lead),
+          div(class = "driver-grid",
+              div(class = "driver-box boost",
+                  div(class = "driver-box-title", bs_icon("arrow-up-circle-fill"), "What boosted this score"),
+                  tags$ul(class = "driver-list", boost_items)),
+              div(class = "driver-box drag",
+                  div(class = "driver-box-title", bs_icon("arrow-down-circle-fill"), "What pulled it down"),
+                  tags$ul(class = "driver-list", drag_items)),
+              if (!is.null(neutral_items))
+                div(class = "driver-box neutral",
+                    div(class = "driver-box-title", bs_icon("dash-circle-fill"), "Not currently a factor"),
+                    tags$ul(class = "driver-list", neutral_items))
+          ),
+          tags$table(class = "policy-report-table",
+                     tags$thead(tags$tr(
+                       tags$th("Criterion"), tags$th("Rating"), tags$th("Weight"), tags$th("Contribution")
+                     )),
+                     tags$tbody(table_rows)
+          )
+      )
+    })
+    
+    tagList(cards)
+  })
+  
+  output$results_board <- renderUI({
+    contrib <- results()
+    if (is.null(contrib)) {
+      return(div(class = "dst-hint", "Set your criteria, weights, and scores first to see a ranking."))
+    }
+    
+    totals <- aggregate(weighted_contribution ~ policy_id, contrib, sum)
+    totals$policy_name <- policies$name[match(totals$policy_id, policies$id)]
+    totals <- totals[order(-totals$weighted_contribution), ]
+    
+    # MAX_POSSIBLE (= 3, defined in the SCORING FUNCTION block) is the
+    # fixed ceiling every policy's score is measured against. Scaling bars
+    # against that ceiling -- rather than against whatever the top policy
+    # happened to score -- means every bar uses its full, honest share of
+    # the width, and the percentage doubles as "how close to a perfect
+    # score" at a glance.
+    
+    rows <- lapply(seq_len(nrow(totals)), function(i) {
+      pid   <- totals$policy_id[i]
+      total <- totals$weighted_contribution[i]
+      pct   <- max(0, min(100, 100 * total / MAX_POSSIBLE))
+      
+      seg <- contrib[contrib$policy_id == pid & contrib$weighted_contribution > 0, ]
+      seg <- seg[order(match(seg$criterion_id, criteria$id)), ]
+      cap_id <- paste0("cap_", pid)
+      
+      segs_html <- lapply(seq_len(nrow(seg)), function(j) {
+        width_pct <- 100 * seg$weighted_contribution[j] / total
+        cname <- criteria$name[criteria$id == seg$criterion_id[j]]
+        cname_js <- gsub("'", "\\\\'", cname)
+        tags$div(
+          style = sprintf("width:%.3f%%; background:%s;", width_pct, crit_colors[[seg$criterion_id[j]]]),
+          class = "rank-seg",
+          title = sprintf("%s: %.2f", cname, seg$weighted_contribution[j]),
+          onclick = sprintf(
+            "var c=document.getElementById('%s'); c.textContent='%s: %.2f pts'; c.style.display='block';",
+            cap_id, cname_js, seg$weighted_contribution[j]
+          )
+        )
+      })
+      
+      div(class = "rank-card",
+          div(class = paste("rank-badge", if (i == 1) "top"), i),
+          div(class = "rank-main",
+              div(class = "rank-top",
+                  span(class = "rank-name", totals$policy_name[i]),
+                  span(class = "rank-score",
+                       sprintf("%.0f", pct), span(class = "rank-score-unit", "%"))
+              ),
+              div(class = "rank-bar-track",
+                  div(class = paste("rank-bar-fill", if (pct >= 99.5) "full-width"),
+                      style = sprintf("width:%.3f%%;", pct), segs_html)
+              ),
+              div(class = "rank-sub",
+                  sprintf("%.1f of a possible %d points", total, MAX_POSSIBLE)),
+              div(id = cap_id, class = "rank-seg-caption")
+          )
+      )
+    })
+    
+    axis <- div(class = "rank-axis",
+                div(class = "spacer"),
+                div(class = "rank-axis-labels",
+                    span("0%"), span("25%"), span("50%"), span("75%"), span("100% (strongest possible case)"))
+    )
+    
+    legend <- div(class = "rank-legend",
+                  lapply(seq_len(nrow(criteria)), function(k) {
+                    span(class = "legend-chip",
+                         span(class = "legend-dot", style = sprintf("background:%s;", crit_colors[[criteria$id[k]]])),
+                         criteria$name[k])
+                  })
+    )
+    
+    tagList(axis, div(class = "rank-list", rows), legend)
+  })
+  
+  output$main_content <- renderUI({
+    step <- current_step()
+    
+    body <- switch(step,
+                   intro = tagList(
+                     page_heading("info-circle", "Introduction"),
+                     p(class = "dst-hint", "A step-by-step tool for comparing ENDS and youth-access tobacco policies against the criteria that matter most in your state."),
+                     div(class = "intro-lead",
+                         p("Every state weighing its next move on e-cigarette and youth-access policy faces the same problem: several plausible options, and no single \u201cright\u201d answer. This tool doesn't decide for you \u2014 it gives your team a shared, transparent way to compare four policy options side by side."),
+                         p("You'll choose which decision criteria matter to your state, weigh those criteria by importance, score each policy against them, and end up with a ranked comparison you can bring into your next planning conversation.")
+                     ),
+                     div(class = "intro-checklist",
+                         div(class = "intro-checklist-title", "What you'll do next"),
+                         div(class = "timeline",
+                             lapply(seq_along(intro_timeline), function(i) {
+                               item <- intro_timeline[[i]]
+                               div(class = "timeline-item",
+                                   onclick = sprintf("Shiny.setInputValue('goto_step', '%s', {priority: 'event'})",
+                                                      item$step),
+                                   span(class = "timeline-num", i),
+                                   span(class = "timeline-label", item$label))
+                             })
+                         )
+                     )
+                   ),
+                   example = tagList(
+                     page_heading("signpost-split", "Example use case"),
+                     p(class = "dst-hint", "A quick walkthrough of how a state team might use this tool."),
+                     div(class = "example-step",
+                         span(class = "enum", "1"),
+                         div(strong("Start from a real decision."), " A state health department is weighing four possible next steps for its tobacco control program and needs to bring a recommendation to leadership.")),
+                     div(class = "example-step",
+                         span(class = "enum", "2"),
+                         div(strong("Narrow the criteria."), " The team reviews the 11 decision criteria and drops any that don't apply to their state's current context.")),
+                     div(class = "example-step",
+                         span(class = "enum", "3"),
+                         div(strong("Set priorities."), " They adjust the weight sliders to reflect what matters most locally \u2014 for example, giving more weight to legislative support if a bill is already in motion.")),
+                     div(class = "example-step",
+                         span(class = "enum", "4"),
+                         div(strong("Score each policy."), " Using local data, published evidence, and staff judgment, the team rates each policy None/Low/Medium/High on every criterion.")),
+                     div(class = "example-step",
+                         span(class = "enum", "5"),
+                         div(strong("Review the ranking."), " The results page shows which policy scores highest overall, and which criteria are driving that score \u2014 giving the team a defensible starting point for their recommendation."))
+                   ),
+                   policy_desc = tagList(
+                     page_heading("clipboard-data", "Policy descriptions"),
+                     p(class = "dst-hint", "The four policy options this tool compares."),
+                     lapply(seq_len(nrow(policies)), function(i) {
+                       div(class = "policy-card",
+                           div(class = "pname", glossify(policies$name[i])),
+                           div(class = "pdesc", glossify(policies$description[i])))
+                     })
+                   ),
+                   criteria = tagList(
+                     page_heading("check2-square", "Which criteria matter to your state?"),
+                     p(class = "dst-hint", "All 11 criteria, grouped by category. Toggle off anything not relevant to your state \u2014 it's dropped from weighting and scoring."),
+                     lapply(unique(criteria$category), function(cat) {
+                       sub <- criteria[criteria$category == cat, ]
+                       accent <- category_colors[[cat]]
+                       tagList(
+                         div(class = "cat-label", style = sprintf("color:%s;", accent), cat),
+                         lapply(seq_len(nrow(sub)), function(i) {
+                           cid <- sub$id[i]
+                           div(class = "criterion-toggle", style = sprintf("border-left-color:%s;", accent),
+                               div(class = "criterion-toggle-main",
+                                   div(class = "criterion-toggle-name", sub$name[i]),
+                                   div(class = "criterion-toggle-desc", sub$description[i])),
+                               tags$label(class = "switch-wrap",
+                                          tags$input(type = "checkbox", id = paste0("switch_", cid),
+                                                     checked = "checked"),
+                                          tags$span(class = "switch-slider"))
+                           )
+                         })
+                       )
+                     })
+                   ),
+                   weights = tagList(
+                     page_heading("sliders", "Allocate 100 points across your criteria"),
+                     p(class = "dst-hint", "Points started from a survey of peers in state tobacco control \u2014 adjust freely. Unchecking a criterion on the previous page spreads its points evenly across the rest."),
+                     uiOutput("weight_total_box"),
+                     uiOutput("weight_sliders")
+                   ),
+                   scoring = tagList(
+                     page_heading("star-half", "Score each policy on each criterion"),
+                     p(class = "dst-hint", "None = 0, Low = 1, Medium = 2, High = 3. The tool converts these to numbers for the weighted sum. Any scores your team has already provided are pre-filled below; anything left blank (highlighted below) needs a rating chosen before the results will be complete."),
+                     div(class = "evidence-reference",
+                         div(class = "evidence-reference-title", "Evidence \u2014 pick a policy to reference while you score it"),
+                         div(class = "evidence-pill-row",
+                             lapply(seq_len(nrow(policies)), function(i) {
+                               pid <- policies$id[i]
+                               tags$button(
+                                 type = "button",
+                                 class = paste("evidence-pill", if (i == 1) "active"),
+                                 onclick = sprintf(
+                                   "document.querySelectorAll('.evidence-pill').forEach(function(b){b.classList.remove('active');}); this.classList.add('active'); document.querySelectorAll('.evidence-pane').forEach(function(p){p.style.display='none';}); document.getElementById('evidence_pane_%s').style.display='block';",
+                                   pid
+                                 ),
+                                 policies$name[i]
+                               )
+                             })
+                         ),
+                         lapply(seq_len(nrow(policies)), function(i) {
+                           pid <- policies$id[i]
+                           ev_text <- policies$evidence[i]
+                           is_placeholder <- identical(trimws(ev_text), "[insert evidence here]")
+                           ev_paragraphs <- lapply(strsplit(ev_text, "\n+")[[1]], function(para) {
+                             if (trimws(para) != "") {
+                               tags$p(class = if (is_placeholder) "evidence-empty" else NULL, para)
+                             }
+                           })
+                           div(id = paste0("evidence_pane_", pid), class = "evidence-pane",
+                               style = if (i != 1) "display:none;", ev_paragraphs)
+                         })
+                     ),
+                     uiOutput("scoring_grid")
+                   ),
+                   results = tagList(
+                     page_heading("bar-chart-line", "Policy comparison report"),
+                     p(class = "dst-hint", "Generated ", format(Sys.Date(), "%B %d, %Y"),
+                       " \u2014 a self-contained summary of how each policy scored, meant to stand on its own in a meeting or printout."),
+                     tags$button(type = "button", class = "btn btn-outline-secondary btn-sm print-btn",
+                                 onclick = "window.print()",
+                                 bs_icon("printer"), "Print / save as PDF"),
+                     uiOutput("report_summary"),
+                     div(class = "report-intro",
+                         div(class = "report-intro-title", "How to read this report"),
+                         p("Each policy below was scored using the criteria your team chose, weighted by how important your team said they were, and rated None/Low/Medium/High using local data, published evidence, and staff judgment."),
+                         p("The percentage next to each policy is how close it comes to the strongest possible case \u2014 100% would mean every criterion was rated as favorably as possible."),
+                         p("Three criteria run in reverse: for ", strong("industry pushback"), ", ", strong("preemption"), ", and ", strong("budgetary impact"), ", a lower rating is the better outcome, so a policy rated \u201cNone\u201d on these adds the most to its score, and \u201cHigh\u201d adds the least."),
+                         p("For each policy, the green box lists what's helping its case and the red box lists what's genuinely holding it back. A gray box appears too if anything is rated in a way that contributes nothing either way \u2014 the table underneath has the full, criterion-by-criterion math.")
+                     ),
+                     uiOutput("policy_reports"),
+                     div(class = "results-chart-section",
+                         page_heading("bar-chart-line", "How the policies stack up"),
+                         p(class = "dst-hint", "Each bar shows how close a policy comes to the strongest possible case \u2014 100% would mean every criterion you selected was rated High. Segment colors show which criteria are driving that score; hover or tap a segment for its exact contribution."),
+                         uiOutput("results_board")
+                     )
+                   ),
+                   next_steps = tagList(
+                     page_heading("flag", "What to do now"),
+                     p(class = "dst-hint", "A few prompts to bring into your next team discussion."),
+                     p("Treat this ranking as a starting point, not a final answer:"),
+                     tagList(lapply(
+                       c("Which policy or policies should we prioritize, and does the ranking match our gut sense? If not, why not?",
+                         "Where are we missing data or evidence \u2014 which scores were guesses versus grounded in something solid?",
+                         "Are there criteria we should add, drop, or reweight before taking this further?",
+                         "Who else needs to weigh in before we move from analysis to a recommendation?",
+                         "What would it take to pilot or test the top-ranked policy before committing more broadly?"),
+                       function(txt) {
+                         div(class = "discuss-item",
+                             span(class = "discuss-icon-wrap", bs_icon("chat-left-text")),
+                             div(txt))
+                       }
+                     ))
+                   )
+    )
+    
+    idx <- match(step, step_ids)
+    nav_row <- div(class = "footer-nav",
+                   if (idx > 1) actionButton("nav_back", tagList(bs_icon("chevron-left"), "Back"), class = "btn-outline-secondary") else div(),
+                   if (idx < length(step_ids)) actionButton("nav_next", tagList("Next", bs_icon("chevron-right")), class = "btn-primary") else div()
+    )
+    
+    div(class = "dst-card", body, nav_row)
+  })
+}
+
+shinyApp(ui, server)

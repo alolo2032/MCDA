@@ -1,0 +1,388 @@
+:root{
+  --ink:#16202E; --ink-soft:#54606E; --page:#EEF2F8; --surface:#FFFFFF;
+  --line:#E1E6EE;
+  --brand:#003594;        /* Pitt Royal Blue */
+  --brand-deep:#00205B;   /* Pitt Navy */
+  --brand-tint:#DBEEFF;   /* Pitt Sky, for light fills */
+  --brand-sky:#66B2E3;    /* Pitt accent light blue */
+  --gold:#FFB81C;         /* Pitt Gold */
+  --gold-deep:#C98A00;    /* darker gold for text-on-light contrast */
+  --gold-haze:#FFE939;    /* Pitt golden haze, sparing use */
+}
+body{
+  background:
+    radial-gradient(1100px 500px at 100% -10%, rgba(0,53,148,0.06), transparent 60%),
+    linear-gradient(180deg, #E7EDF7 0%, #EEF2F8 320px, #EEF2F8 100%);
+  color:var(--ink);
+}
+
+/* ---- Sidebar: Pitt navy, gold as the single accent ------------------ */
+.bslib-sidebar-layout > .sidebar{
+  background:linear-gradient(190deg, var(--brand-deep) 0%, #001642 100%) !important;
+  color:#DCE6F5;
+  border-right:3px solid var(--gold);
+}
+.bslib-sidebar-layout > .sidebar .sidebar-title{
+  color:#fff; font-weight:700; letter-spacing:.01em;
+  padding-bottom:10px; margin-bottom:10px;
+  border-bottom:2px solid rgba(255,184,28,0.35);
+}
+.sidebar-brand{ display:flex; flex-direction:column; align-items:center; gap:12px; text-align:center; }
+.sidebar-logo-wrap{
+  background:#fff; border-radius:12px; padding:10px 18px;
+  box-shadow:0 4px 12px rgba(0,0,0,0.28); line-height:0;
+}
+.sidebar-logo{ width:130px; height:auto; max-width:100%; display:block; }
+.sidebar-title-text{ font-size:14px; font-weight:700; letter-spacing:.02em; line-height:1.25; }
+.toc-step{
+  display:flex; align-items:center; gap:12px; padding:10px 10px; border-radius:10px;
+  cursor:pointer; font-size:14px; color:#B9C7E6; margin-bottom:2px;
+  border-left:3px solid transparent;
+}
+.toc-step .num{
+  font-family:monospace; font-size:12px; width:22px; height:22px; border-radius:50%;
+  display:flex; align-items:center; justify-content:center; border:1px solid rgba(255,255,255,0.25);
+  color:#DCE6F5; flex:none; background:rgba(255,255,255,0.06);
+}
+.toc-step.active{ background:rgba(255,255,255,0.08); color:#fff; font-weight:600; border-left-color:var(--gold); }
+.toc-step.active .num{ background:var(--gold); border-color:var(--gold); color:var(--brand-deep); }
+.toc-step.done{ color:#EAD9A8; }
+.toc-step.done .num{ background:rgba(255,184,28,0.18); border-color:rgba(255,184,28,0.5); color:var(--gold); }
+
+/* ---- Main content card ---------------------------------------------- */
+.dst-card{
+  background:var(--surface); border:1px solid var(--line); border-radius:14px;
+  padding:30px 32px 28px; box-shadow:0 12px 28px -14px rgba(0,32,91,0.18);
+  border-top:4px solid var(--gold);
+}
+.dst-card h2{ color:var(--brand-deep); font-weight:700; margin-top:0; letter-spacing:-.01em; }
+.dst-hint{ color:var(--ink-soft); font-size:14px; margin-bottom:20px; line-height:1.5; }
+.cat-label{ font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--brand); margin:22px 0 8px; font-weight:700; }
+.total-box{ padding:7px 12px; border-radius:8px; font-size:12.5px; font-weight:600; margin-top:6px; border:1px solid transparent; display:inline-block; }
+.total-box.ok{ background:var(--brand-tint); color:var(--brand-deep); border-color:rgba(0,53,148,0.12); }
+.total-box.warn{ background:#FFF6DE; color:#7A5300; border-color:rgba(255,184,28,0.4); }
+/* Stays pinned near the top of the scrolling area while the criteria list
+   scrolls beneath it, so the running total is always visible without
+   hunting for it or covering the Back/Next buttons at the bottom. */
+.total-box-sticky{
+  position:sticky; top:-1px; z-index:5; margin-top:0; margin-bottom:18px;
+  background:var(--surface); box-shadow:0 6px 18px -10px rgba(0,32,91,0.35);
+}
+.footer-nav{ display:flex; justify-content:space-between; margin-top:26px; }
+.dst-card .shiny-input-container{ max-width:none !important; width:100%; }
+.dst-card .shiny-options-group{ width:100%; }
+
+/* ---- Buttons: blue primary, gold-accented secondary ------------------ */
+.btn-primary{ background:var(--brand); border-color:var(--brand); }
+.btn-primary:hover, .btn-primary:focus{ background:var(--brand-deep); border-color:var(--brand-deep); }
+.btn-outline-secondary{ color:var(--brand-deep); border-color:var(--line); }
+.btn-outline-secondary:hover{ background:var(--gold); border-color:var(--gold); color:var(--brand-deep); }
+
+.weight-row{ align-items:center; padding:8px 0; border-bottom:1px solid var(--line); font-size:14px; }
+.weight-row:last-child{ border-bottom:none; }
+.weight-row input[type=number]{
+  font-family:monospace; text-align:right; border:1px solid var(--line); border-radius:8px;
+  padding:6px 8px; width:100%;
+}
+.weight-row .irs{ margin-top:0; }
+.weight-row .irs--shiny .irs-bar{ background:var(--brand); border-top:1px solid var(--brand); border-bottom:1px solid var(--brand); }
+.weight-row .irs--shiny .irs-handle{ border-color:var(--brand); }
+.weight-row .irs--shiny .irs-handle > i:first-child{ background:var(--brand); }
+.weight-row .irs--shiny .irs-from, .weight-row .irs--shiny .irs-to, .weight-row .irs--shiny .irs-single{ background:var(--brand-deep); }
+.score-grid-scroll{ max-height:520px; overflow-y:auto; border:1px solid var(--line); border-radius:10px; padding:0 12px; background:#FAFBFD; }
+.score-grid-sticky-head{ position:sticky; top:0; background:#FAFBFD; z-index:2; padding-top:4px; }
+.score-header-row{ margin-bottom:0 !important; }
+.weight-row select.form-select{ border-radius:8px; font-size:13px; padding:4px 8px; border-color:var(--line); }
+.weight-row select.form-select:focus{ border-color:var(--brand); box-shadow:0 0 0 2px var(--brand-tint); }
+
+/* ---- Unscored cell highlight (Scoring grid) --------------------------- */
+/* Flags a criterion/policy cell with no value yet -- a plain blank dropdown
+   is easy to miss scanning a dense grid, so this gives it a visible amber
+   background and border, on the wrapping div and the dropdown itself
+   (selectize markup, not a plain <select>, hence targeting both). */
+.unscored-flag{
+  font-size:13px; color:#E0A526;
+  text-align:right; line-height:1; margin-bottom:2px;
+}
+
+/* ---- Policy cards + evidence toggle ----------------------------------- */
+.policy-card{
+  border:1px solid var(--line); border-left:4px solid var(--brand); border-radius:8px;
+  padding:16px 18px; margin-bottom:12px; background:var(--surface);
+  transition: box-shadow .15s ease, transform .15s ease;
+}
+.policy-card:hover{ box-shadow:0 3px 10px rgba(0,53,148,0.10); transform:translateY(-1px); }
+.policy-card .pname{ font-weight:700; color:var(--brand-deep); margin-bottom:4px; font-size:15px; }
+.policy-card .pdesc{ font-size:14px; color:var(--ink-soft); line-height:1.5; }
+
+/* ---- Evidence reference panel (Scoring page) -------------------------- */
+.evidence-reference{
+  margin:4px 0 20px; padding:14px 16px 16px; border-radius:10px;
+  background:var(--page); border:1px solid var(--line);
+}
+.evidence-reference-title{
+  font-size:11.5px; font-weight:700; color:var(--ink-soft); text-transform:uppercase;
+  letter-spacing:.04em; margin-bottom:10px;
+}
+.evidence-pill-row{ display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
+.evidence-pill{
+  border:1px solid var(--line); background:var(--surface); color:var(--brand-deep);
+  border-radius:20px; padding:6px 14px; font-size:13px; font-weight:600; cursor:pointer;
+}
+.evidence-pill:hover{ border-color:var(--brand); }
+.evidence-pill.active{ background:var(--brand); border-color:var(--brand); color:#fff; }
+.evidence-pane p{ font-size:14px; color:var(--ink); line-height:1.6; margin-bottom:8px; }
+.evidence-pane p:last-child{ margin-bottom:0; }
+.evidence-empty{ color:var(--ink-soft); font-style:italic; }
+
+.example-step{ display:flex; gap:12px; margin-bottom:14px; align-items:flex-start; }
+.example-step .enum{
+  font-family:monospace; font-size:12px; width:24px; height:24px; border-radius:50%;
+  background:var(--brand-deep); color:#fff; display:flex; align-items:center; justify-content:center; flex:none;
+}
+
+.dst-card .form-check{ display:flex; align-items:flex-start; gap:10px; padding-left:0; margin-bottom:16px; }
+.dst-card .form-check-input{ margin-top:5px; flex:none; width:16px; height:16px; }
+.dst-card .form-check-input:checked{ background-color:var(--brand); border-color:var(--brand); }
+.dst-card .form-check-label{ flex:1; cursor:pointer; }
+.dst-card .checkbox{ display:flex; align-items:flex-start; gap:10px; margin-bottom:16px; }
+.dst-card .checkbox label{ display:flex; align-items:flex-start; gap:10px; cursor:pointer; margin:0; }
+.dst-card .checkbox input[type=checkbox]{ margin-top:5px; flex:none; }
+
+.rank-list{ display:flex; flex-direction:column; gap:22px; margin-bottom:8px; }
+.rank-card{ display:flex; gap:16px; align-items:flex-start; }
+.rank-badge{
+  width:36px; height:36px; border-radius:50%; flex:none; font-family:monospace; font-weight:700; font-size:15px;
+  display:flex; align-items:center; justify-content:center; background:var(--brand-tint); color:var(--brand-deep);
+  margin-top:2px;
+}
+.rank-badge.top{ background:var(--gold); color:var(--brand-deep); box-shadow:0 0 0 3px rgba(255,184,28,0.25); }
+.rank-main{ flex:1; min-width:0; }
+.rank-top{ display:flex; justify-content:space-between; align-items:baseline; margin-bottom:8px; }
+.rank-name{ font-weight:700; font-size:16px; color:var(--ink); }
+.rank-score{ font-family:monospace; font-weight:800; font-size:22px; color:var(--brand-deep); line-height:1; }
+.rank-score .rank-score-unit{ font-size:13px; font-weight:600; color:var(--ink-soft); margin-left:2px; }
+.rank-sub{ font-size:12px; color:var(--ink-soft); margin-top:4px; }
+.rank-bar-track{
+  position:relative; background:var(--page); border-radius:10px; height:26px; overflow:hidden;
+  background-image:
+    linear-gradient(to right, transparent 24.6%, rgba(0,32,91,0.12) 24.6%, rgba(0,32,91,0.12) 25.2%, transparent 25.2%),
+    linear-gradient(to right, transparent 49.6%, rgba(0,32,91,0.16) 49.6%, rgba(0,32,91,0.16) 50.2%, transparent 50.2%),
+    linear-gradient(to right, transparent 74.6%, rgba(0,32,91,0.12) 74.6%, rgba(0,32,91,0.12) 75.2%, transparent 75.2%);
+}
+.rank-bar-fill{ display:flex; height:100%; border-radius:10px 0 0 10px; overflow:hidden; transition:width .4s ease; }
+.rank-bar-fill.full-width{ border-radius:10px; }
+.rank-seg{ height:100%; }
+.rank-seg:not(:last-child){ border-right:1px solid rgba(255,255,255,0.35); }
+.rank-axis{ display:flex; gap:16px; align-items:center; margin-bottom:2px; }
+.rank-axis .spacer{ width:36px; flex:none; }
+.rank-axis-labels{
+  flex:1; display:flex; justify-content:space-between; font-family:monospace; font-size:11px;
+  color:var(--ink-soft); padding:0 1px;
+}
+.rank-legend{ display:flex; flex-wrap:wrap; gap:8px 18px; font-size:12px; color:var(--ink-soft); padding-top:16px; margin-top:14px; border-top:1px solid var(--line); }
+.legend-chip{ display:flex; align-items:center; gap:6px; }
+.legend-dot{ width:10px; height:10px; border-radius:50%; display:inline-block; flex:none; }
+
+/* ---- Icon headings ------------------------------------------------- */
+.dst-heading{ display:flex; align-items:center; gap:10px; margin-bottom:4px; }
+.dst-heading h2{ margin:0; }
+.dst-heading svg{ color:var(--gold-deep); width:1.25em; height:1.25em; flex:none; }
+
+/* ---- Page transition + card polish ---------------------------------- */
+.dst-card{ animation: dst-fade-in .25s ease; }
+@keyframes dst-fade-in{ from{ opacity:0; transform:translateY(4px); } to{ opacity:1; transform:translateY(0); } }
+
+.footer-nav .btn{ padding:8px 20px; border-radius:8px; font-weight:500; display:inline-flex; align-items:center; gap:6px; }
+.footer-nav .btn svg{ width:1em; height:1em; }
+
+/* ---- Scrollbar accent (scoring grid) --------------------------------- */
+.score-grid-scroll::-webkit-scrollbar{ width:8px; }
+.score-grid-scroll::-webkit-scrollbar-thumb{ background:var(--brand-sky); border-radius:8px; }
+
+/* ---- Glossary tooltips (ENDS, T21, ...) ------------------------------ */
+.glossary-term{
+  text-decoration:underline dotted var(--ink-soft); text-decoration-thickness:1px;
+  cursor:help; font-style:normal;
+}
+
+/* ---- Criteria page: toggle cards -------------------------------------- */
+.criterion-toggle{
+  display:flex; align-items:flex-start; justify-content:space-between; gap:16px;
+  border:1px solid var(--line); border-left:4px solid var(--brand); border-radius:8px;
+  padding:12px 16px; margin-bottom:10px; background:var(--surface);
+}
+.criterion-toggle-main{ flex:1; min-width:0; }
+.criterion-toggle-name{ font-weight:600; font-size:14px; color:var(--ink); margin-bottom:2px; }
+.criterion-toggle-desc{ font-size:13px; color:var(--ink-soft); line-height:1.45; }
+.switch-wrap{ position:relative; display:inline-block; width:44px; height:24px; flex:none; cursor:pointer; margin-top:2px; }
+.switch-wrap input{ opacity:0; width:0; height:0; position:absolute; }
+.switch-slider{ position:absolute; inset:0; background:var(--line); border-radius:12px; transition:background .2s ease; }
+.switch-slider::before{
+  content:""; position:absolute; width:18px; height:18px; left:3px; top:3px;
+  background:#fff; border-radius:50%; transition:transform .2s ease; box-shadow:0 1px 2px rgba(0,0,0,.25);
+}
+.switch-wrap input:checked + .switch-slider{ background:var(--brand); }
+.switch-wrap input:checked + .switch-slider::before{ transform:translateX(20px); }
+.switch-wrap input:focus-visible + .switch-slider{ box-shadow:0 0 0 3px var(--brand-tint); }
+
+/* ---- Weights page: category dividers ---------------------------------- */
+.weight-cat-label{ margin-top:22px !important; }
+.weight-cat-label:first-of-type{ margin-top:4px !important; }
+
+/* ---- Discussion-prompt rows (What to do now) -------------------------- */
+.discuss-item{ display:flex; gap:12px; align-items:flex-start; padding:10px 0; border-bottom:1px solid var(--line); }
+.discuss-item:last-child{ border-bottom:none; }
+.discuss-icon-wrap{ flex:none; margin-top:2px; }
+.discuss-icon-wrap svg{ color:var(--brand); width:1.05em; height:1.05em; }
+
+/* ---- Introduction page ------------------------------------------------ */
+.intro-lead p{ font-size:15px; color:var(--ink); line-height:1.65; margin-bottom:14px; max-width:640px; }
+.intro-checklist{ margin-top:22px; padding:18px 20px 8px; background:var(--page); border-radius:10px; border:1px solid var(--line); max-width:560px; }
+.intro-checklist-title{ font-weight:700; color:var(--brand-deep); margin-bottom:6px; font-size:14px; }
+.timeline{ position:relative; margin-top:6px; }
+.timeline::before{
+  content:""; position:absolute; left:15px; top:6px; bottom:6px; width:2px; background:var(--line);
+}
+.timeline-item{
+  position:relative; display:flex; gap:14px; align-items:flex-start;
+  padding:9px 8px 9px 0; border-radius:8px; cursor:pointer;
+}
+.timeline-item:hover{ background:rgba(0,53,148,0.06); }
+.timeline-num{
+  position:relative; z-index:1; flex:none; width:32px; height:32px; border-radius:50%;
+  background:var(--brand-deep); color:#fff; font-family:monospace; font-weight:700; font-size:13px;
+  display:flex; align-items:center; justify-content:center; border:2px solid var(--page);
+}
+.timeline-item:hover .timeline-num{ background:var(--brand); }
+.timeline-item:last-child .timeline-num{ background:var(--gold); color:var(--brand-deep); }
+.timeline-label{ font-size:14px; color:var(--ink); padding-top:6px; }
+.timeline-item:hover .timeline-label{ color:var(--brand-deep); font-weight:600; }
+
+/* ---- Sidebar reset button ---------------------------------------------- */
+.sidebar-reset-wrap{ margin-top:18px; padding-top:14px; border-top:1px solid rgba(255,255,255,0.15); }
+.btn-reset-sidebar{
+  width:100%; background:transparent; border:1px solid rgba(255,255,255,0.3); color:#DCE6F5;
+  font-size:12.5px; padding:7px 10px; display:inline-flex; align-items:center; justify-content:center; gap:6px;
+}
+.btn-reset-sidebar:hover{ background:rgba(255,184,28,0.15); border-color:var(--gold); color:#fff; }
+.btn-reset-sidebar svg{ width:0.95em; height:0.95em; }
+
+/* ---- Per-policy report cards (Results page) --------------------------- */
+.policy-report-card{
+  border:1px solid var(--line); border-radius:12px; background:var(--surface);
+  padding:22px 24px; margin-bottom:20px; box-shadow:0 4px 14px -8px rgba(0,32,91,0.15);
+  page-break-inside:avoid; break-inside:avoid;
+}
+.policy-report-header{ display:flex; align-items:center; gap:14px; margin-bottom:10px; }
+.policy-report-badge{
+  width:38px; height:38px; border-radius:50%; flex:none; font-family:monospace; font-weight:700; font-size:16px;
+  display:flex; align-items:center; justify-content:center; background:var(--brand-tint); color:var(--brand-deep);
+}
+.policy-report-badge.top{ background:var(--gold); color:var(--brand-deep); box-shadow:0 0 0 3px rgba(255,184,28,0.25); }
+.policy-report-heading{ flex:1; display:flex; justify-content:space-between; align-items:baseline; flex-wrap:wrap; gap:8px; }
+.policy-report-name{ font-weight:700; font-size:18px; color:var(--brand-deep); }
+.policy-report-score{ font-family:monospace; font-weight:800; font-size:24px; color:var(--brand-deep); }
+.policy-report-desc{ font-size:14px; color:var(--ink-soft); line-height:1.55; margin-bottom:10px; }
+.policy-report-lead{ font-size:14px; color:var(--ink); line-height:1.6; font-weight:600; margin-bottom:14px; }
+
+/* ---- At-a-glance summary (headline, once at the top) ------------------ */
+.report-summary{
+  background:var(--brand-tint); border:1px solid rgba(0,53,148,0.15); border-left:4px solid var(--brand);
+  border-radius:10px; padding:16px 20px; margin-bottom:16px; page-break-inside:avoid; break-inside:avoid;
+}
+.report-summary-title{
+  font-weight:700; color:var(--brand-deep); font-size:11.5px; text-transform:uppercase;
+  letter-spacing:.05em; margin-bottom:8px;
+}
+.report-summary-headline{ font-size:15px; color:var(--ink); line-height:1.6; font-weight:600; margin-bottom:10px; }
+.report-summary-note{
+  display:flex; align-items:flex-start; gap:8px; font-size:13px; color:#7A5300;
+  background:#FFF6DE; border-radius:8px; padding:8px 12px; margin-bottom:10px;
+}
+.report-summary-note svg{ flex:none; margin-top:2px; width:1.1em; height:1.1em; }
+.report-summary-meta{ font-size:12.5px; color:var(--ink-soft); margin:0; }
+
+/* ---- Report intro (methodology, once at the top) ---------------------- */
+.report-intro{
+  background:var(--page); border:1px solid var(--line); border-radius:10px;
+  padding:16px 20px; margin-bottom:22px;
+}
+.report-intro-title{ font-weight:700; color:var(--brand-deep); margin-bottom:8px; font-size:14px; }
+.report-intro p{ font-size:13.5px; color:var(--ink-soft); line-height:1.6; margin-bottom:8px; }
+.report-intro p:last-child{ margin-bottom:0; }
+.report-intro strong{ color:var(--ink); }
+
+/* ---- Boost / drag callout boxes (per policy) --------------------------- */
+.driver-grid{ display:flex; gap:14px; flex-wrap:wrap; margin-bottom:18px; page-break-inside:avoid; break-inside:avoid; }
+.driver-box{
+  flex:1 1 260px; border-radius:10px; padding:12px 16px 14px; border:1px solid transparent;
+  page-break-inside:avoid; break-inside:avoid;
+}
+.driver-box.boost{ background:#EAF7EC; border-color:#B7DFBC; }
+.driver-box.drag{ background:#FCECEA; border-color:#EFB8B2; }
+.driver-box.neutral{ background:#F1F2F4; border-color:var(--line); }
+.driver-box-title{
+  display:flex; align-items:center; gap:6px; font-weight:700; font-size:13px; margin-bottom:8px;
+}
+.driver-box.boost .driver-box-title{ color:#1F6B2C; }
+.driver-box.drag .driver-box-title{ color:#A02F26; }
+.driver-box.neutral .driver-box-title{ color:var(--ink-soft); }
+.driver-box.boost .driver-box-title svg{ color:#2E9E44; width:1.05em; height:1.05em; }
+.driver-box.drag .driver-box-title svg{ color:#D1483C; width:1.05em; height:1.05em; }
+.driver-box.neutral .driver-box-title svg{ color:var(--ink-soft); width:1.05em; height:1.05em; }
+.driver-list{ margin:0; padding-left:20px; }
+.driver-list li{ font-size:13px; line-height:1.55; margin-bottom:4px; }
+.driver-box.boost .driver-list li{ color:#265C30; }
+.driver-box.drag .driver-list li{ color:#7A2B24; }
+.driver-box.neutral .driver-list li{ color:var(--ink-soft); }
+.driver-empty{ font-style:italic; opacity:0.85; }
+
+.policy-report-table{ width:100%; border-collapse:collapse; font-size:13px; }
+.policy-report-table th{
+  text-align:left; font-size:11px; text-transform:uppercase; letter-spacing:.04em; color:var(--ink-soft);
+  font-weight:700; padding:6px 8px; border-bottom:2px solid var(--line);
+}
+.policy-report-table td{ padding:8px 8px; border-bottom:1px solid var(--line); vertical-align:middle; }
+.policy-report-table tr:last-child td{ border-bottom:none; }
+.pr-td-crit{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.pr-td-rating{ font-weight:600; color:var(--brand-deep); white-space:nowrap; }
+.pr-td-weight{ color:var(--ink-soft); font-family:monospace; white-space:nowrap; }
+.pr-td-contrib{ font-family:monospace; font-weight:700; color:var(--brand-deep); white-space:nowrap; }
+.results-chart-section{ margin-top:12px; padding-top:16px; border-top:2px solid var(--line); }
+
+/* ---- Print / export results -------------------------------------------- */
+.print-btn{ display:inline-flex; align-items:center; gap:6px; margin-bottom:16px; }
+.print-btn svg{ width:1em; height:1em; }
+@media print{
+  /* page_fillable() and bslib's fill/flex classes size everything to the
+     browser viewport (100vh) for on-screen scrolling. That's exactly wrong
+     for printing -- it clips the page to whatever fit on one screen instead
+     of letting content flow across as many printed pages as it needs. This
+     forces every layer back to natural, unconstrained height. */
+  html, body{ height:auto !important; overflow:visible !important; }
+  .html-fill-container, .html-fill-item, .bslib-page-fill{
+    height:auto !important; min-height:0 !important; overflow:visible !important;
+  }
+  .bslib-sidebar-layout{ display:block !important; height:auto !important; overflow:visible !important; }
+  .bslib-sidebar-layout > .main{
+    height:auto !important; max-height:none !important; overflow:visible !important; width:100% !important;
+  }
+  .bslib-sidebar-layout > .sidebar, .footer-nav, .print-btn{ display:none !important; }
+  .dst-card{
+    box-shadow:none; border:none; padding:0;
+    height:auto !important; max-height:none !important; overflow:visible !important;
+  }
+  .score-grid-scroll{ max-height:none !important; overflow:visible !important; }
+  body{ background:#fff; }
+  .policy-report-card{ box-shadow:none; }
+  .results-chart-section{ page-break-before:always; }
+  .rank-seg-caption{ display:none !important; }
+}
+
+/* ---- Tap-to-reveal captions on ranking bar segments -------------------- */
+.rank-seg{ cursor:pointer; }
+.rank-seg-caption{
+  display:none; margin-top:8px; font-size:12px; font-weight:600; color:var(--brand-deep);
+  background:var(--brand-tint); border-radius:6px; padding:5px 10px;
+}
