@@ -569,6 +569,13 @@ DST_PRINT_CSS <- "
 
 .footer-nav .print-actions { margin: 0; justify-content: center; }
 
+/* Policy descriptions page: the already have this policy question */
+.policy-have { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 12px; }
+.policy-have .form-group { margin-bottom: 0; }
+.policy-have-q { font-weight: 600; }
+.policy-card.policy-removed .pname, .policy-card.policy-removed .pdesc { opacity: 0.55; }
+.policy-removed-note { margin-top: 8px; font-size: 13px; font-style: italic; color: #8a5a00; }
+
 @page { margin: 0.6in; }
 @media print {
   /* Always print background colors (bars, badges, tinted boxes), even when the
@@ -597,6 +604,20 @@ ui <- page_fillable(
   tags$head(
     tags$link(rel = "stylesheet", type = "text/css", href = "www/styles.css"),
     tags$script(HTML(DST_PRINT_JS)),
+    tags$script(HTML("
+      // Policy page: grey out a policy and show its note as soon as 'Yes' is picked.
+      $(document).on('shiny:inputchanged', function(e) {
+        if (e.name && e.name.indexOf('has_') === 0) {
+          var card = document.getElementById('policy_card_' + e.name.substring(4));
+          if (card) {
+            var yes = (e.value === 'Yes');
+            card.classList.toggle('policy-removed', yes);
+            var note = card.querySelector('.policy-removed-note');
+            if (note) note.style.display = yes ? '' : 'none';
+          }
+        }
+      });
+    ")),
     tags$style(HTML(DST_PRINT_CSS)),
     tags$script(HTML("
       // Hide a cell's 'unscored' dot as soon as its dropdown gets a value,
@@ -678,6 +699,22 @@ server <- function(input, output, session) {
     }))
   })
   
+  # "Does your state already have this policy?" answers (Yes/No per policy).
+  # Kept here (not just in the radio buttons) so the answers survive moving
+  # between pages. Policies answered "Yes" are left out of the comparison.
+  have_policy <- reactiveValues()
+  for (pid in policies$id) have_policy[[pid]] <- "No"
+  lapply(policies$id, function(pid) {
+    force(pid)
+    observeEvent(input[[paste0("has_", pid)]], {
+      have_policy[[pid]] <- input[[paste0("has_", pid)]]
+    }, ignoreInit = TRUE)
+  })
+  
+  included_policies <- reactive({
+    policies$id[vapply(policies$id, function(pid) !identical(have_policy[[pid]], "Yes"), logical(1))]
+  })
+  
   included_criteria <- reactive({
     on <- vapply(criteria$id, function(cid) isTRUE(input[[paste0("switch_", cid)]]), logical(1))
     criteria$id[on]
@@ -687,7 +724,7 @@ server <- function(input, output, session) {
   # been rendered yet). This is the single definition of "missing".
   missing_scores <- reactive({
     ids <- included_criteria()
-    grid <- expand.grid(policy_id = policies$id, criterion_id = ids,
+    grid <- expand.grid(policy_id = included_policies(), criterion_id = ids,
                         stringsAsFactors = FALSE)
     if (nrow(grid) == 0) return(grid)
     blank <- mapply(function(pid, cid) {
@@ -701,6 +738,15 @@ server <- function(input, output, session) {
   # is blocked while scores are missing; the person is sent to Scoring
   # with a message instead.
   go_to <- function(target) {
+    if (match(target, step_ids) >= match("scoring", step_ids) && length(included_policies()) == 0) {
+      current_step("policy_desc")
+      showModal(modalDialog(
+        title = "No policies left to compare",
+        "Every policy is marked as already in place in your state, so there is nothing left to score or rank. Change at least one answer to \"No\" to continue.",
+        easyClose = TRUE, footer = modalButton("OK")
+      ))
+      return(invisible(FALSE))
+    }
     if (match(target, step_ids) >= match("results", step_ids)) {
       n_missing <- nrow(missing_scores())
       if (n_missing > 0) {
@@ -751,7 +797,9 @@ server <- function(input, output, session) {
     names(w_raw) <- ids
     w_raw <- unlist(w_raw)
     
-    do.call(rbind, lapply(policies$id, function(pid) {
+    if (length(included_policies()) == 0) return(NULL)
+    
+    do.call(rbind, lapply(included_policies(), function(pid) {
       s_num <- sapply(ids, function(cid) as.numeric(input[[paste0("s_", pid, "_", cid)]]))
       names(s_num) <- ids
       cbind(policy_id = pid, compute_scores(s_num, w_raw))
@@ -885,12 +933,12 @@ server <- function(input, output, session) {
     header <- fluidRow(class = "weight-row score-header-row",
                        column(3, div(class = "cat-label", "Criterion")),
                        column(1, div(class = "cat-label", "Weight")),
-                       lapply(policies$id, function(pid) column(2, strong(policies$name[policies$id == pid])))
+                       lapply(included_policies(), function(pid) column(2, strong(policies$name[policies$id == pid])))
     )
     up_scores <- uploaded_scores()
     
     rows <- lapply(ids, function(cid) {
-      cells <- lapply(policies$id, function(pid) {
+      cells <- lapply(included_policies(), function(pid) {
         override <- up_scores[[cid]][[pid]]
         input_id <- paste0("s_", pid, "_", cid)
         cur <- isolate(input[[input_id]])
@@ -983,12 +1031,21 @@ server <- function(input, output, session) {
               if (length(excluded_names) == 1) "was" else "were")
     }
     
+    # Same idea for policies: say which ones were left out because the state
+    # already has them.
+    left_out <- policies$name[!(policies$id %in% included_policies())]
+    policy_note <- if (length(left_out) > 0) {
+      sprintf("Not compared because your state already has %s: %s.",
+              if (length(left_out) == 1) "it" else "them", paste(left_out, collapse = ", "))
+    }
+    
     div(class = "report-summary",
         div(class = "report-summary-title", "At a glance"),
         p(class = "report-summary-headline", headline),
         if (!is.null(closeness_note))
           div(class = "report-summary-note", bs_icon("exclamation-diamond-fill"), closeness_note),
-        p(class = "report-summary-meta", inclusion_note)
+        p(class = "report-summary-meta", inclusion_note),
+        if (!is.null(policy_note)) p(class = "report-summary-meta", policy_note)
     )
   })
   
@@ -1177,6 +1234,9 @@ server <- function(input, output, session) {
   
   output$main_content <- renderUI({
     step <- current_step()
+    # Policies still being compared (isolated: this only changes on the Policy
+    # descriptions page, and the page re-draws whenever you navigate).
+    pol_in <- policies[policies$id %in% isolate(included_policies()), , drop = FALSE]
     
     body <- switch(step,
                    intro = tagList(
@@ -1221,11 +1281,20 @@ server <- function(input, output, session) {
                    ),
                    policy_desc = tagList(
                      page_heading("clipboard-data", "Policy descriptions"),
-                     p(class = "dst-hint", "The four policy options this tool compares."),
+                     p(class = "dst-hint", "The four policy options this tool compares. If your state already has a policy, answer Yes and it will be left out of the comparison."),
                      lapply(seq_len(nrow(policies)), function(i) {
-                       div(class = "policy-card",
+                       pid <- policies$id[i]
+                       has_it <- identical(isolate(have_policy[[pid]]), "Yes")
+                       div(id = paste0("policy_card_", pid),
+                           class = paste("policy-card", if (has_it) "policy-removed"),
                            div(class = "pname", glossify(policies$name[i])),
-                           div(class = "pdesc", glossify(policies$description[i])))
+                           div(class = "pdesc", glossify(policies$description[i])),
+                           div(class = "policy-have",
+                               span(class = "policy-have-q", "Does your state already have this policy?"),
+                               radioButtons(paste0("has_", pid), NULL, choices = c("Yes", "No"),
+                                            selected = if (has_it) "Yes" else "No", inline = TRUE)),
+                           div(class = "policy-removed-note", style = if (!has_it) "display:none;",
+                               "Left out of the comparison \u2014 your state already has this policy."))
                      })
                    ),
                    criteria = tagList(
@@ -1263,8 +1332,8 @@ server <- function(input, output, session) {
                      div(class = "evidence-reference",
                          div(class = "evidence-reference-title", "Evidence \u2014 pick a policy to reference while you score it"),
                          div(class = "evidence-pill-row",
-                             lapply(seq_len(nrow(policies)), function(i) {
-                               pid <- policies$id[i]
+                             lapply(seq_len(nrow(pol_in)), function(i) {
+                               pid <- pol_in$id[i]
                                tags$button(
                                  type = "button",
                                  class = paste("evidence-pill", if (i == 1) "active"),
@@ -1272,13 +1341,13 @@ server <- function(input, output, session) {
                                    "document.querySelectorAll('.evidence-pill').forEach(function(b){b.classList.remove('active');}); this.classList.add('active'); document.querySelectorAll('.evidence-pane').forEach(function(p){p.style.display='none';}); document.getElementById('evidence_pane_%s').style.display='block';",
                                    pid
                                  ),
-                                 policies$name[i]
+                                 pol_in$name[i]
                                )
                              })
                          ),
-                         lapply(seq_len(nrow(policies)), function(i) {
-                           pid <- policies$id[i]
-                           ev_text <- policies$evidence[i]
+                         lapply(seq_len(nrow(pol_in)), function(i) {
+                           pid <- pol_in$id[i]
+                           ev_text <- pol_in$evidence[i]
                            is_placeholder <- identical(trimws(ev_text), "[insert evidence here]")
                            ev_paragraphs <- lapply(strsplit(ev_text, "\n+")[[1]], function(para) {
                              if (trimws(para) != "") {
