@@ -545,6 +545,7 @@ DST_PRINT_CSS <- "
 .policy-report-details > summary:hover { text-decoration: underline; }
 
 .print-source-hidden { display: none; }
+.score-grid-scroll .score-row:not([data-revealed='1']) { display: none; }
 .print-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0 16px; }
 
 #print-preview {
@@ -619,6 +620,28 @@ ui <- page_fillable(
       });
     ")),
     tags$style(HTML(DST_PRINT_CSS)),
+    tags$script(HTML("
+      // Scoring page: show criterion rows one at a time. A row appears once every
+      // row above it has a rating for every policy; rows already shown stay shown.
+      window.DSTReveal = function() {
+        var rows = document.querySelectorAll('.score-grid-scroll .score-row');
+        if (!rows.length) return;
+        var prevDone = true;
+        rows.forEach(function(r) {
+          if (prevDone) r.setAttribute('data-revealed', '1');
+          var done = true;
+          r.querySelectorAll('select').forEach(function(sel) { if (sel.value === '') done = false; });
+          if (!done) prevDone = false;
+        });
+        var all = true;
+        rows.forEach(function(r) { if (r.getAttribute('data-revealed') !== '1') all = false; });
+        var hint = document.querySelector('.score-reveal-hint');
+        if (hint) hint.style.display = all ? 'none' : '';
+      };
+      $(document).on('shiny:inputchanged', function(e) {
+        if (e.name && e.name.indexOf('s_') === 0) setTimeout(window.DSTReveal, 0);
+      });
+    ")),
     tags$script(HTML("
       // Hide a cell's 'unscored' dot as soon as its dropdown gets a value,
       // and bring it back if the person sets it back to blank.
@@ -936,13 +959,29 @@ server <- function(input, output, session) {
                        lapply(included_policies(), function(pid) column(2, strong(policies$name[policies$id == pid])))
     )
     up_scores <- uploaded_scores()
+    pols <- included_policies()
     
-    rows <- lapply(ids, function(cid) {
-      cells <- lapply(included_policies(), function(pid) {
-        override <- up_scores[[cid]][[pid]]
+    # A cell's starting value: whatever the person already chose, else the
+    # scores file, else blank.
+    cell_val <- function(cid, pid) {
+      cur <- isolate(input[[paste0("s_", pid, "_", cid)]])
+      if (!is.null(cur)) return(cur)
+      override <- up_scores[[cid]][[pid]]
+      if (!is.null(override)) override else ""
+    }
+    
+    # Rows are revealed one at a time: show every finished row plus the first
+    # unfinished one. (After this, a small script in the page head reveals the
+    # next row as soon as the current one has a rating for every policy.)
+    row_done <- vapply(ids, function(cid) all(vapply(pols, function(pid) cell_val(cid, pid) != "", logical(1))), logical(1))
+    first_open <- which(!row_done)[1]
+    n_show <- if (is.na(first_open)) length(ids) else first_open
+    
+    rows <- lapply(seq_along(ids), function(r) {
+      cid <- ids[r]
+      cells <- lapply(pols, function(pid) {
         input_id <- paste0("s_", pid, "_", cid)
-        cur <- isolate(input[[input_id]])
-        val <- if (!is.null(cur)) cur else if (!is.null(override)) override else ""
+        val <- cell_val(cid, pid)
         column(2,
                div(id = paste0("flag_", input_id), class = "unscored-flag",
                    style = if (val != "") "display:none;",
@@ -953,7 +992,8 @@ server <- function(input, output, session) {
                               # overflow doesn't clip it at the bottom edge.
                               options = list(dropdownParent = "body")))
       })
-      fluidRow(class = "weight-row",
+      fluidRow(class = "weight-row score-row",
+               `data-revealed` = if (r <= n_show) "1",
                column(3, div(style = "display:flex; align-items:center; gap:8px;",
                              crit_dot(cid), criteria$name[criteria$id == cid])),
                column(1, span(style = "font-family:monospace;color:var(--ink-soft);", weights[[cid]])),
@@ -962,7 +1002,10 @@ server <- function(input, output, session) {
     })
     div(class = "score-grid-scroll",
         div(class = "score-grid-sticky-head", header),
-        tagList(rows))
+        div(class = "dst-hint score-reveal-hint", style = if (n_show >= length(ids)) "display:none;",
+            "Finish every rating in a row to reveal the next criterion."),
+        tagList(rows),
+        tags$script(HTML("setTimeout(function() { if (window.DSTReveal) window.DSTReveal(); }, 60);")))
   })
   
   output$report_summary <- renderUI({
