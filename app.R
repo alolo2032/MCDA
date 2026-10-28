@@ -220,6 +220,24 @@ print_buttons <- function(source_id) {
                   bs_icon("printer"), "Preview & print"))
 }
 
+# One rating slider for the Scoring grid (replaces the old dropdown). Five
+# stops: Not rated | None | Low | Medium | High. "Not rated" is where it starts
+# and means blank (the yellow dot stays and it counts as missing); the other
+# four send "0".."3" -- exactly what the dropdowns sent -- so nothing downstream
+# changes. It is plain HTML rather than a Shiny widget, so a small script in the
+# page head (see DSTSliderInit / scoreSync) reports its value to the server.
+SCORE_SLIDER_LABELS <- c("Not rated", "None", "Low", "Medium", "High")
+
+score_slider <- function(input_id, val) {
+  pos <- if (is.null(val) || identical(val, "")) 0L else as.integer(val) + 1L
+  div(class = paste("score-slider", if (pos == 0L) "unrated"),
+      `data-input` = input_id,
+      tags$input(type = "range", class = "score-slider-input", min = 0, max = 4, step = 1,
+                 value = pos, `aria-valuetext` = SCORE_SLIDER_LABELS[pos + 1L]),
+      div(class = "score-slider-ticks", lapply(1:5, function(i) span())),
+      div(class = "score-slider-label", SCORE_SLIDER_LABELS[pos + 1L]))
+}
+
 # ---- Jargon glossary -------------------------------------------------
 # Wraps the first occurrence of a known acronym in a block of text with a
 # dotted-underline <abbr>, so hovering (or tapping, on touch devices that
@@ -561,7 +579,17 @@ DST_PRINT_CSS <- "
 .policy-report-details > summary:hover { text-decoration: underline; }
 
 .print-source-hidden { display: none; }
-.score-grid-scroll .score-row:not([data-revealed='1']) { display: none; }
+.score-grid-scroll [data-group]:not([data-revealed='1']) { display: none; }
+.score-group-label { margin-top: 14px; }
+
+/* Rating sliders on the Scoring page */
+.score-slider { padding: 2px 2px 0; }
+.score-slider-input { width: 100%; margin: 0; cursor: pointer; accent-color: #003594; }
+.score-slider.unrated .score-slider-input { accent-color: #9aa5b5; }
+.score-slider-ticks { display: flex; justify-content: space-between; padding: 0 7px; margin-top: -2px; pointer-events: none; }
+.score-slider-ticks span { width: 1px; height: 5px; background: #9aa5b5; }
+.score-slider-label { font-size: 12px; font-weight: 600; text-align: center; margin-top: 2px; color: #1f2937; }
+.score-slider.unrated .score-slider-label { font-weight: 400; font-style: italic; color: #6b7280; }
 .print-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0 16px; }
 
 #print-preview {
@@ -639,26 +667,56 @@ ui <- page_fillable(
     ")),
     tags$style(HTML(DST_PRINT_CSS)),
     tags$script(HTML("
-      // Scoring page: show criterion rows one at a time. A row appears once every
-      // row above it has a rating for every policy; rows already shown stay shown.
+      // Scoring page: show the criteria one group at a time (Data and evidence,
+      // Logistical/process, ...). A group appears once every row in the groups above
+      // it has a rating for every policy; groups already shown stay shown.
       window.DSTReveal = function() {
-        var rows = document.querySelectorAll('.score-grid-scroll .score-row');
-        if (!rows.length) return;
+        var els = document.querySelectorAll('.score-grid-scroll [data-group]');
+        if (!els.length) return;
+        var groups = {};
+        els.forEach(function(el) {
+          var g = el.getAttribute('data-group');
+          (groups[g] = groups[g] || []).push(el);
+        });
+        var keys = Object.keys(groups).map(Number).sort(function(a, b) { return a - b; });
         var prevDone = true;
-        rows.forEach(function(r) {
-          if (prevDone) r.setAttribute('data-revealed', '1');
+        keys.forEach(function(g) {
+          var members = groups[g];
+          if (prevDone) members.forEach(function(el) { el.setAttribute('data-revealed', '1'); });
           var done = true;
-          r.querySelectorAll('select').forEach(function(sel) { if (sel.value === '') done = false; });
+          members.forEach(function(el) {
+            el.querySelectorAll('.score-slider-input').forEach(function(sl) { if (sl.value === '0') done = false; });
+          });
           if (!done) prevDone = false;
         });
         var all = true;
-        rows.forEach(function(r) { if (r.getAttribute('data-revealed') !== '1') all = false; });
+        els.forEach(function(el) { if (el.getAttribute('data-revealed') !== '1') all = false; });
         var hint = document.querySelector('.score-reveal-hint');
         if (hint) hint.style.display = all ? 'none' : '';
       };
       $(document).on('shiny:inputchanged', function(e) {
         if (e.name && e.name.indexOf('s_') === 0) setTimeout(window.DSTReveal, 0);
       });
+      
+      // Rating sliders: update the label/colour and tell the server the rating
+      // ('' = Not rated, otherwise '0'..'3' for None..High).
+      var SCORE_LABELS = ['Not rated', 'None', 'Low', 'Medium', 'High'];
+      function scoreSync(sl, send) {
+        var pos = parseInt(sl.value, 10);
+        var wrap = sl.closest('.score-slider');
+        if (!wrap) return;
+        wrap.classList.toggle('unrated', pos === 0);
+        var lab = wrap.querySelector('.score-slider-label');
+        if (lab) lab.textContent = SCORE_LABELS[pos];
+        sl.setAttribute('aria-valuetext', SCORE_LABELS[pos]);
+        if (send && window.Shiny && Shiny.setInputValue) {
+          Shiny.setInputValue(wrap.getAttribute('data-input'), pos === 0 ? '' : String(pos - 1));
+        }
+      }
+      window.DSTSliderInit = function() {
+        document.querySelectorAll('.score-slider-input').forEach(function(sl) { scoreSync(sl, true); });
+      };
+      $(document).on('input change', '.score-slider-input', function() { scoreSync(this, true); });
     ")),
     tags$script(HTML("
       // Hide a cell's 'unscored' dot as soon as its dropdown gets a value,
@@ -1055,7 +1113,16 @@ server <- function(input, output, session) {
     
     weights <- weights_now(ids)
     names(weights) <- ids
-    ids <- ids[order(-weights)]
+    
+    # Group the criteria the same way the Criteria and Weights pages do (Data and
+    # evidence, Logistical/process, ...), keeping each group's rows in weight order.
+    cat_of <- criteria$category[match(ids, criteria$id)]
+    groups <- lapply(unique(criteria$category), function(cat) {
+      g <- ids[cat_of == cat]
+      g[order(-weights[g])]
+    })
+    names(groups) <- unique(criteria$category)
+    groups <- groups[lengths(groups) > 0]
     
     header <- fluidRow(class = "weight-row score-header-row",
                        column(3, div(class = "cat-label", "Criterion")),
@@ -1074,42 +1141,50 @@ server <- function(input, output, session) {
       if (!is.null(override)) override else ""
     }
     
-    # Rows are revealed one at a time: show every finished row plus the first
+    # Groups are revealed one at a time: show every finished group plus the first
     # unfinished one. (After this, a small script in the page head reveals the
-    # next row as soon as the current one has a rating for every policy.)
-    row_done <- vapply(ids, function(cid) all(vapply(pols, function(pid) cell_val(cid, pid) != "", logical(1))), logical(1))
-    first_open <- which(!row_done)[1]
-    n_show <- if (is.na(first_open)) length(ids) else first_open
+    # next group as soon as every row in the current one has a rating for every
+    # policy.)
+    group_done <- vapply(groups, function(g) {
+      all(vapply(g, function(cid) all(vapply(pols, function(pid) cell_val(cid, pid) != "", logical(1))), logical(1)))
+    }, logical(1))
+    first_open <- which(!group_done)[1]
+    n_show <- if (is.na(first_open)) length(groups) else first_open
     
-    rows <- lapply(seq_along(ids), function(r) {
-      cid <- ids[r]
-      cells <- lapply(pols, function(pid) {
-        input_id <- paste0("s_", pid, "_", cid)
-        val <- cell_val(cid, pid)
-        column(2,
-               div(id = paste0("flag_", input_id), class = "unscored-flag",
-                   style = if (val != "") "display:none;",
-                   "\u25CF"),
-               selectizeInput(input_id, NULL,
-                              choices = SCORE_GRID_CHOICES, selected = val, width = "100%",
-                              # Render the open menu on <body> so the scrolling grid's
-                              # overflow doesn't clip it at the bottom edge.
-                              options = list(dropdownParent = "body")))
+    grid_rows <- lapply(seq_along(groups), function(gi) {
+      cat_name <- names(groups)[gi]
+      accent <- category_colors[[cat_name]]
+      shown <- if (gi <= n_show) "1"
+      group_rows <- lapply(groups[[gi]], function(cid) {
+        cells <- lapply(pols, function(pid) {
+          input_id <- paste0("s_", pid, "_", cid)
+          val <- cell_val(cid, pid)
+          column(2,
+                 div(id = paste0("flag_", input_id), class = "unscored-flag",
+                     style = if (val != "") "display:none;",
+                     "\u25CF"),
+                 score_slider(input_id, val))
+        })
+        fluidRow(class = "weight-row score-row",
+                 `data-group` = gi, `data-revealed` = shown,
+                 column(3, div(style = "display:flex; align-items:center; gap:8px;",
+                               crit_dot(cid), criteria$name[criteria$id == cid])),
+                 column(1, span(style = "font-family:monospace;color:var(--ink-soft);", weights[[cid]])),
+                 cells
+        )
       })
-      fluidRow(class = "weight-row score-row",
-               `data-revealed` = if (r <= n_show) "1",
-               column(3, div(style = "display:flex; align-items:center; gap:8px;",
-                             crit_dot(cid), criteria$name[criteria$id == cid])),
-               column(1, span(style = "font-family:monospace;color:var(--ink-soft);", weights[[cid]])),
-               cells
-      )
+      tagList(
+        div(class = "cat-label score-group-label", style = sprintf("color:%s;", accent),
+            `data-group` = gi, `data-revealed` = shown, cat_name),
+        group_rows)
     })
     div(class = "score-grid-scroll",
         div(class = "score-grid-sticky-head", header),
-        div(class = "dst-hint score-reveal-hint", style = if (n_show >= length(ids)) "display:none;",
-            "Finish every rating in a row to reveal the next criterion."),
-        tagList(rows),
-        tags$script(HTML("setTimeout(function() { if (window.DSTReveal) window.DSTReveal(); }, 60);")))
+        div(class = "dst-hint", "Drag each slider to set a rating. Sliders start at Not rated."),
+        div(class = "dst-hint score-reveal-hint", style = if (n_show >= length(groups)) "display:none;",
+            "Finish every rating in this group to reveal the next group of criteria."),
+        tagList(grid_rows),
+        tags$script(HTML("setTimeout(function() { if (window.DSTSliderInit) window.DSTSliderInit(); if (window.DSTReveal) window.DSTReveal(); }, 60);")))
   })
   
   output$report_summary <- renderUI({
