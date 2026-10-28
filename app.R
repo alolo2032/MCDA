@@ -277,6 +277,22 @@ compute_initial_weights <- function(included_ids) {
   rounded
 }
 
+# spread_weights(): take the weights the person has typed (base, one per id in
+# ids) and spread whatever is missing from (or over) 100 evenly across them.
+# Used when the set of selected criteria changes after weights were already
+# set, so customised weights are kept but still add up to 100.
+spread_weights <- function(base, ids) {
+  n <- length(ids)
+  raw <- pmax(0, base + (100 - sum(base)) / n)
+  rounded <- round(raw)
+  diff <- 100 - sum(rounded)
+  if (diff != 0 && n > 0) {
+    k <- which.max(rounded)
+    rounded[k] <- rounded[k] + diff
+  }
+  rounded
+}
+
 ## ---- Backend scores file -------------------------------------------------
 ## Instead of a visible upload control, the app looks for a fixed .xlsx file
 ## sitting next to app.R and loads it automatically on startup. To update the
@@ -569,6 +585,8 @@ DST_PRINT_CSS <- "
 #print-preview summary { display: none; }
 
 .footer-nav .print-actions { margin: 0; justify-content: center; }
+.weights-actions { margin: 4px 0 12px; }
+.toc-step.locked { opacity: 0.45; cursor: not-allowed; }
 
 /* Policy descriptions page: the already have this policy question */
 .policy-have { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 12px; }
@@ -680,6 +698,12 @@ server <- function(input, output, session) {
   
   current_step <- reactiveVal("intro")
   
+  # How far into the tool this person has got (position in step_ids). Pages are
+  # worked through in order: Next moves forward one page at a time, and you can
+  # go back to -- or forward again to -- any page you have already reached, but
+  # you can never skip ahead past it.
+  furthest <- reactiveVal(1L)
+  
   # Tracks which criterion IDs already have a slider<->number sync observer
   # registered, so re-rendering the Weights page doesn't stack up duplicate
   # observers every time the criteria selection or weights change.
@@ -707,14 +731,42 @@ server <- function(input, output, session) {
     session$reload()
   })
   
+  # Weights page only: put the weights back to their starting values. Your
+  # criteria choices and scores are not touched.
+  observeEvent(input$reset_weights, {
+    showModal(modalDialog(
+      title = "Reset weights to defaults?",
+      "This puts every weight back to its starting value. Your criteria choices and scores aren't affected.",
+      footer = tagList(
+        modalButton("Cancel"),
+        actionButton("reset_weights_confirm", "Reset weights", class = "btn-primary")
+      )
+    ))
+  })
+  
+  observeEvent(input$reset_weights_confirm, {
+    removeModal()
+    ids <- included_criteria()
+    defaults <- compute_initial_weights(ids)
+    for (id in ids) {
+      updateSliderInput(session, paste0("w_slider_", id), value = defaults[[id]])
+      updateNumericInput(session, paste0("w_", id), value = defaults[[id]])
+    }
+    weights_ids(ids)
+  })
+  
   output$toc <- renderUI({
     idx_current <- match(current_step(), step_ids)
+    reached <- furthest()
     tagList(lapply(seq_along(step_ids), function(i) {
       id <- step_ids[i]
       cls <- if (id == current_step()) "toc-step active"
       else if (i < idx_current) "toc-step done"
       else "toc-step"
-      marker <- if (i < idx_current) "\u2713" else as.character(i)
+      if (i > reached) cls <- paste(cls, "locked")
+      # The Introduction isn't numbered; numbering starts at "Example use case" so the
+      # sidebar matches the numbered "What you'll do next" list on the Introduction page.
+      marker <- if (i < idx_current) "\u2713" else if (i == 1) tagList(bs_icon("compass")) else as.character(i - 1)
       div(class = cls,
           onclick = sprintf("Shiny.setInputValue('goto_step', '%s', {priority: 'event'})", id),
           span(class = "num", marker),
@@ -738,8 +790,61 @@ server <- function(input, output, session) {
     policies$id[vapply(policies$id, function(pid) !identical(have_policy[[pid]], "Yes"), logical(1))]
   })
   
+  # ---- Remember what has been filled in --------------------------------
+  # Every page that has something to fill in (criteria switches, weights, scoring
+  # ratings) is re-drawn from scratch when you move between pages, which would
+  # normally put it back to its starting state. So the latest value of each of
+  # those inputs is copied into `saved`, and each page draws itself from `saved`
+  # first. (The policy Yes/No answers are remembered separately, in have_policy.)
+  saved <- reactiveValues()
+  observe({
+    for (nm in grep("^(switch_|w_|s_)", names(input), value = TRUE)) {
+      v <- input[[nm]]
+      if (!is.null(v)) saved[[nm]] <- v
+    }
+  })
+  
+  # Which criteria the saved weights were last set for. If the selection changes
+  # afterwards, the Weights page keeps what was typed and spreads the difference.
+  weights_ids <- reactiveVal(NULL)
+  
+  # The weight for each criterion right now: the live input if it exists, else
+  # the saved value, else the starting weight (so results still work if the
+  # Weights page was skipped). A cleared box counts as 0.
+  weights_now <- function(ids) {
+    defaults <- compute_initial_weights(ids)
+    vapply(ids, function(id) {
+      nm <- paste0("w_", id)
+      v <- input[[nm]]
+      if (is.null(v)) v <- isolate(saved[[nm]])
+      if (is.null(v)) return(defaults[[id]])
+      if (is.na(v)) 0 else as.numeric(v)
+    }, numeric(1))
+  }
+  
+  # What the Weights page should show when it is drawn.
+  start_weights <- function(ids) {
+    defaults <- compute_initial_weights(ids)
+    if (length(ids) == 0) return(defaults)
+    sv <- vapply(ids, function(id) {
+      v <- isolate(saved[[paste0("w_", id)]])
+      if (is.null(v) || is.na(v)) NA_real_ else as.numeric(v)
+    }, numeric(1))
+    if (all(is.na(sv))) return(defaults)                      # nothing saved yet
+    prev <- isolate(weights_ids())
+    if (!is.null(prev) && setequal(prev, ids) && !anyNA(sv)) return(sv)   # restore exactly
+    base <- sv                                                # selection changed: keep typed values,
+    fallback <- setNames(criteria$default_weight, criteria$id)[ids]
+    base[is.na(base)] <- fallback[is.na(base)]               # starting weight for any new criterion,
+    spread_weights(base, ids)                                # then spread the difference evenly
+  }
+  
   included_criteria <- reactive({
-    on <- vapply(criteria$id, function(cid) isTRUE(input[[paste0("switch_", cid)]]), logical(1))
+    # A switch that has never been drawn (Criteria page not visited yet) counts as on.
+    on <- vapply(criteria$id, function(cid) {
+      v <- input[[paste0("switch_", cid)]]
+      if (is.null(v)) TRUE else isTRUE(v)
+    }, logical(1))
     criteria$id[on]
   })
   
@@ -760,7 +865,13 @@ server <- function(input, output, session) {
   # All navigation goes through here. Anything at or past the Ranking step
   # is blocked while scores are missing; the person is sent to Scoring
   # with a message instead.
-  go_to <- function(target) {
+  go_to <- function(target, via_next = FALSE) {
+    target_idx <- match(target, step_ids)
+    if (target_idx > furthest() + 1L || (target_idx == furthest() + 1L && !via_next)) {
+      showNotification("Please work through the steps in order \u2014 use Next to continue.",
+                       type = "message", duration = 4)
+      return(invisible(FALSE))
+    }
     if (match(target, step_ids) >= match("scoring", step_ids) && length(included_policies()) == 0) {
       current_step("policy_desc")
       showModal(modalDialog(
@@ -784,13 +895,14 @@ server <- function(input, output, session) {
       }
     }
     current_step(target)
+    if (target_idx > furthest()) furthest(target_idx)
     invisible(TRUE)
   }
   
   observeEvent(input$goto_step, go_to(input$goto_step))
   observeEvent(input$nav_next, {
     idx <- match(current_step(), step_ids)
-    if (idx < length(step_ids)) go_to(step_ids[idx + 1])
+    if (idx < length(step_ids)) go_to(step_ids[idx + 1], via_next = TRUE)
   })
   observeEvent(input$nav_back, {
     idx <- match(current_step(), step_ids)
@@ -798,10 +910,7 @@ server <- function(input, output, session) {
   })
   
   weight_total <- reactive({
-    ids <- included_criteria()
-    vals <- sapply(ids, function(id) input[[paste0("w_", id)]])
-    vals <- vals[!sapply(vals, is.null)]
-    sum(unlist(vals))
+    sum(weights_now(included_criteria()))
   })
   
   # ---- results(): gathers this session's inputs (which criteria are
@@ -814,11 +923,8 @@ server <- function(input, output, session) {
     if (nrow(missing_scores()) > 0) return(NULL)   # missing scores never count as 0
     
     ids <- included_criteria()
-    w_raw <- sapply(ids, function(id) input[[paste0("w_", id)]])
-    w_raw <- w_raw[!sapply(w_raw, is.null)]
-    if (length(w_raw) == 0) return(NULL)
-    names(w_raw) <- ids
-    w_raw <- unlist(w_raw)
+    if (length(ids) == 0) return(NULL)
+    w_raw <- weights_now(ids)
     
     if (length(included_policies()) == 0) return(NULL)
     
@@ -860,7 +966,8 @@ server <- function(input, output, session) {
   
   output$weight_sliders <- renderUI({
     ids <- included_criteria()
-    defaults <- compute_initial_weights(ids)
+    defaults <- start_weights(ids)   # saved weights if there are any, else the starting weights
+    weights_ids(ids)
     
     # Register a one-time two-way sync between each criterion's slider and
     # its exact numeric field (dragging updates the number; typing updates
@@ -892,8 +999,8 @@ server <- function(input, output, session) {
     
     header <- fluidRow(
       column(6, div(class = "cat-label", "Criterion")),
-      column(4, div(class = "cat-label", "Weight")),
-      column(2, div(class = "cat-label", "Exact"))
+      column(4, div(class = "cat-label", "Weight Slider")),
+      column(2, div(class = "cat-label", "Weight Value"))
     )
     rows <- list()
     current_cat <- NULL
@@ -946,10 +1053,7 @@ server <- function(input, output, session) {
     ids <- included_criteria()
     if (length(ids) == 0) return(div(class = "dst-hint", "No criteria selected \u2014 go back and check at least one criterion."))
     
-    weights <- vapply(ids, function(id) {
-      v <- input[[paste0("w_", id)]]
-      if (is.null(v)) 0 else as.numeric(v)
-    }, numeric(1))
+    weights <- weights_now(ids)
     names(weights) <- ids
     ids <- ids[order(-weights)]
     
@@ -964,7 +1068,7 @@ server <- function(input, output, session) {
     # A cell's starting value: whatever the person already chose, else the
     # scores file, else blank.
     cell_val <- function(cid, pid) {
-      cur <- isolate(input[[paste0("s_", pid, "_", cid)]])
+      cur <- isolate(saved[[paste0("s_", pid, "_", cid)]])
       if (!is.null(cur)) return(cur)
       override <- up_scores[[cid]][[pid]]
       if (!is.null(override)) override else ""
@@ -1283,7 +1387,7 @@ server <- function(input, output, session) {
     
     body <- switch(step,
                    intro = tagList(
-                     page_heading("info-circle", "Introduction"),
+                     page_heading("compass", "Introduction"),
                      p(class = "dst-hint", "A step-by-step tool for comparing ENDS and youth-access tobacco policies against the criteria that matter most in your state."),
                      div(class = "intro-lead",
                          p("Every state weighing its next move on e-cigarette and youth-access policy faces the same problem: several plausible options, and no single \u201cright\u201d answer. This tool doesn't decide for you \u2014 it gives your team a shared, transparent way to compare four policy options side by side."),
@@ -1350,13 +1454,14 @@ server <- function(input, output, session) {
                          div(class = "cat-label", style = sprintf("color:%s;", accent), cat),
                          lapply(seq_len(nrow(sub)), function(i) {
                            cid <- sub$id[i]
+                           on_now <- isolate(saved[[paste0("switch_", cid)]])   # remembered choice (on by default)
                            div(class = "criterion-toggle", style = sprintf("border-left-color:%s;", accent),
                                div(class = "criterion-toggle-main",
                                    div(class = "criterion-toggle-name", sub$name[i]),
                                    div(class = "criterion-toggle-desc", sub$description[i])),
                                tags$label(class = "switch-wrap",
                                           tags$input(type = "checkbox", id = paste0("switch_", cid),
-                                                     checked = "checked"),
+                                                     checked = if (is.null(on_now) || isTRUE(on_now)) "checked"),
                                           tags$span(class = "switch-slider"))
                            )
                          })
@@ -1366,6 +1471,9 @@ server <- function(input, output, session) {
                    weights = tagList(
                      page_heading("sliders", "Allocate 100 points across your criteria"),
                      p(class = "dst-hint", "Points started from a survey of peers in state tobacco control \u2014 adjust freely. Unchecking a criterion on the previous page spreads its points evenly across the rest."),
+                     div(class = "weights-actions",
+                         actionButton("reset_weights", tagList(bs_icon("arrow-counterclockwise"), "Reset weights to defaults"),
+                                      class = "btn-outline-secondary btn-sm")),
                      uiOutput("weight_total_box"),
                      uiOutput("weight_sliders")
                    ),
