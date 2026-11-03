@@ -1266,7 +1266,6 @@ server <- function(input, output, session) {
     totals <- aggregate(weighted_contribution ~ policy_id, contrib, sum)
     totals$policy_name <- policies$name[match(totals$policy_id, policies$id)]
     totals <- totals[order(-totals$weighted_contribution), ]
-    totals$pct <- pmax(0, pmin(100, 100 * totals$weighted_contribution / MAX_POSSIBLE))
     n_policies <- nrow(totals)
     
     # Headline: name the top and bottom scorer, each with its biggest driver.
@@ -1277,8 +1276,8 @@ server <- function(input, output, session) {
     top_seg$eff_score <- effective_score(top_seg$raw_score, top_seg$is_reverse)
     top_drivers <- head(top_seg$cname[top_seg$eff_score >= 2], 2)
     
-    headline <- sprintf("%s scored highest at %.0f%%%s.",
-                        totals$policy_name[1], totals$pct[1],
+    headline <- sprintf("%s scored highest with %.2f out of %d points%s.",
+                        totals$policy_name[1], totals$weighted_contribution[1], MAX_POSSIBLE,
                         if (length(top_drivers) > 0) sprintf(", driven mainly by %s", paste(top_drivers, collapse = " and ")) else "")
     
     if (n_policies > 1) {
@@ -1289,25 +1288,26 @@ server <- function(input, output, session) {
       low_seg$eff_score <- effective_score(low_seg$raw_score, low_seg$is_reverse)
       low_drags <- head(low_seg$cname[low_seg$eff_score == 1], 2)
       
-      headline <- paste0(headline, sprintf(" %s scored lowest at %.0f%%%s.",
-                                           totals$policy_name[n_policies], totals$pct[n_policies],
+      headline <- paste0(headline, sprintf(" %s scored lowest with %.2f out of %d points%s.",
+                                           totals$policy_name[n_policies], totals$weighted_contribution[n_policies], MAX_POSSIBLE,
                                            if (length(low_drags) > 0) sprintf(", held back by %s", paste(low_drags, collapse = " and ")) else ""))
     }
     
     # Flag it when the top score(s) are close enough that "highest" shouldn't
-    # be read as a clear-cut winner -- 5 percentage points is a judgment call,
+    # be read as a clear-cut winner -- 0.15 points (5% of the 3-point maximum) is a judgment call,
     # adjust here if your team wants a tighter or looser bar.
     closeness_note <- NULL
     if (n_policies > 1) {
-      gap <- totals$pct[1] - totals$pct[2]
-      if (gap <= 5) {
-        tied_names <- totals$policy_name[totals$pct >= totals$pct[1] - 5]
-        closeness_note <- if (round(gap) == 0) {
+      best <- totals$weighted_contribution[1]
+      gap <- best - totals$weighted_contribution[2]
+      if (gap <= 0.15) {
+        tied_names <- totals$policy_name[totals$weighted_contribution >= best - 0.15]
+        closeness_note <- if (round(gap, 2) == 0) {
           sprintf("%s are essentially tied \u2014 treat this as a close call, not a clear winner.",
                   paste(tied_names, collapse = " and "))
         } else {
-          sprintf("%s are within %d percentage points of each other \u2014 treat this as a close call, not a clear winner.",
-                  paste(tied_names, collapse = " and "), round(gap))
+          sprintf("%s are within %.2f points of each other \u2014 treat this as a close call, not a clear winner.",
+                  paste(tied_names, collapse = " and "), gap)
         }
       }
     }
@@ -1359,7 +1359,6 @@ server <- function(input, output, session) {
       rank  <- totals$rank[i]
       tied  <- sum(totals$rank == rank) > 1
       total <- totals$weighted_contribution[i]
-      pct   <- max(0, min(100, 100 * total / MAX_POSSIBLE))
       pname <- totals$policy_name[i]
       pdesc <- policies$description[policies$id == pid]
       
@@ -1398,8 +1397,8 @@ server <- function(input, output, session) {
         list(tags$li(class = "driver-empty", "Nothing rated Low \u2014 no clear weak spots."))
       neutral_items <- if (length(neutral_idx) > 0) lapply(neutral_idx, function(j) tags$li(describe_item(j))) else NULL
       
-      lead <- sprintf("%s ranked #%d of %d%s, scoring %.0f%% of the strongest possible case (%.1f of %d points).",
-                      pname, rank, n_policies, if (tied) " (tied)" else "", pct, total, MAX_POSSIBLE)
+      lead <- sprintf("%s ranked #%d of %d%s.",
+                      pname, rank, n_policies, if (tied) " (tied)" else "")
       
       table_rows <- lapply(seq_len(nrow(seg)), function(j) {
         cid <- seg$criterion_id[j]
@@ -1408,7 +1407,7 @@ server <- function(input, output, session) {
                   span(class = "legend-dot", style = sprintf("background:%s;", crit_colors[[cid]])),
                   seg$cname[j]),
           tags$td(class = "pr-td-rating", seg$label[j]),
-          tags$td(class = "pr-td-weight", sprintf("%.0f%%", seg$weight_pct[j])),
+          tags$td(class = "pr-td-weight", sprintf("%.0f pts", seg$weight_pct[j])),
           tags$td(class = "pr-td-contrib", sprintf("%.2f", seg$weighted_contribution[j]))
         )
       })
@@ -1438,7 +1437,7 @@ server <- function(input, output, session) {
                        tags$summary("Show criterion-by-criterion breakdown"),
                        tags$table(class = "policy-report-table",
                                   tags$thead(tags$tr(
-                                    tags$th("Criterion"), tags$th("Rating"), tags$th("Weight"), tags$th("Contribution")
+                                    tags$th("Criterion"), tags$th("Rating"), tags$th("Weight (of 100)"), tags$th("Contribution")
                                   )),
                                   tags$tbody(table_rows)
                        )
@@ -1503,7 +1502,7 @@ server <- function(input, output, session) {
                       style = sprintf("width:%.3f%%;", pct), segs_html)
               ),
               div(class = "rank-sub",
-                  sprintf("%.1f of a possible %d points", total, MAX_POSSIBLE)),
+                  sprintf("%.2f out of a possible %d points", total, MAX_POSSIBLE)),
               div(id = cap_id, class = "rank-seg-caption")
           )
       )
@@ -1512,7 +1511,7 @@ server <- function(input, output, session) {
     axis <- div(class = "rank-axis",
                 div(class = "spacer"),
                 div(class = "rank-axis-labels",
-                    span("0%"), span("25%"), span("50%"), span("75%"), span("100% (strongest possible case)"))
+                    span("0"), span("1"), span("2"), span("3 (highest possible score)"))
     )
     
     legend <- div(class = "rank-legend",
@@ -1668,14 +1667,14 @@ server <- function(input, output, session) {
                                  div(class = "report-intro",
                                      div(class = "report-intro-title", "How to read this report"),
                                      p("Each policy below was scored using the criteria your team chose, weighted by how important your team said they were, and rated None/Low/Medium/High using local data, published evidence, and staff judgment."),
-                                     p("The percentage next to each policy is how close it comes to the strongest possible case \u2014 100% would mean every criterion was rated as favorably as possible."),
+                                     p(sprintf("Each policy's total score is out of a possible %d points \u2014 %d would mean every criterion was rated as favorably as possible.", MAX_POSSIBLE, MAX_POSSIBLE)),
                                      p("Three criteria run in reverse: for ", strong("industry pushback"), ", ", strong("preemption"), ", and ", strong("net budgetary impact"), ", a lower rating is the better outcome, so a policy rated \u201cNone\u201d on these adds the most to its score, and \u201cHigh\u201d adds the least."),
                                      p("For each policy, the green box lists what's helping its case and the red box lists what's genuinely holding it back. A gray box appears too if anything is rated in a way that contributes nothing either way \u2014 the table underneath has the full, criterion-by-criterion math.")
                                  ),
                                  uiOutput("policy_reports"),
                                  div(class = "results-chart-section",
                                      page_heading("bar-chart-line", "How the policies stack up"),
-                                     p(class = "dst-hint", "Each bar shows how close a policy comes to the strongest possible case \u2014 100% would mean every criterion you selected was rated High. Segment colors show which criteria are driving that score; hover or tap a segment for its exact contribution."),
+                                     p(class = "dst-hint", sprintf("Each bar shows a policy's total score out of a possible %d points \u2014 %d would mean every criterion you selected was rated as favorably as possible. Segment colors show which criteria are driving that score; hover or tap a segment for its exact contribution.", MAX_POSSIBLE, MAX_POSSIBLE)),
                                      uiOutput("results_board")
                                  )
                    ),
