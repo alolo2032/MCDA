@@ -283,8 +283,11 @@ compute_initial_weights <- function(included_ids) {
 # set, so customised weights are kept but still add up to 100.
 spread_weights <- function(base, ids) {
   n <- length(ids)
-  raw <- pmax(0, base + (100 - sum(base)) / n)
+  # (pmax keeps the names of its FIRST argument, so the weights go first -- otherwise
+  # the result loses its criterion names and the Weights page fails to find its values.)
+  raw <- pmax(base + (100 - sum(base)) / n, 0)
   rounded <- round(raw)
+  names(rounded) <- ids
   diff <- 100 - sum(rounded)
   if (diff != 0 && n > 0) {
     k <- which.max(rounded)
@@ -455,6 +458,14 @@ read_scores_file <- function(path) {
 step_ids    <- c("intro", "example", "policy_desc", "criteria", "weights", "scoring", "results", "next_steps")
 step_labels <- c("Introduction", "Example use case", "Policy descriptions", "Criteria", "Weights", "Scoring", "Ranking", "What to do now")
 
+# The pop-up shown the first time someone moves on from the Criteria, Weights or
+# Scoring page. Keyed by the step they are moving TO.
+TRANSITION_MSG <- c(
+  weights = "Nice job! Next up: deciding how much each criterion matters.",
+  scoring = "Great! Only scoring left to go!",
+  results = "Nice job! Now let's see how the policies compare."
+)
+
 # "What you'll do next" timeline on the Introduction page. Each entry maps
 # to a real step, so clicking it jumps straight there.
 intro_timeline <- list(
@@ -561,7 +572,13 @@ DST_PRINT_CSS <- "
 .policy-report-details > summary:hover { text-decoration: underline; }
 
 .print-source-hidden { display: none; }
-.score-grid-scroll .score-row:not([data-revealed='1']) { display: none; }
+.score-grid-scroll [data-group]:not([data-revealed='1']) { display: none; }
+.score-group-label { margin-top: 14px; scroll-margin-top: 70px; }
+
+/* Scoring: finished groups fade back (hover or focus brings them forward again); the current group stands out */
+.score-grid-scroll .group-done { opacity: 0.4; transition: opacity 0.3s; }
+.score-grid-scroll .group-done:hover, .score-grid-scroll .group-done:focus-within { opacity: 1; }
+.score-grid-scroll .score-row.group-current { background: rgba(255, 184, 28, 0.08); }
 .print-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0 16px; }
 
 #print-preview {
@@ -586,6 +603,25 @@ DST_PRINT_CSS <- "
 
 .footer-nav .print-actions { margin: 0; justify-content: center; }
 .weights-actions { margin: 4px 0 12px; }
+
+/* Progress wheel (top-right corner) and pop-up cheer */
+.progress-corner {
+  position: fixed; top: 12px; right: 16px; z-index: 1500; display: flex; flex-direction: column;
+  align-items: center; gap: 2px; background: #fff; border-radius: 14px; padding: 6px 10px 5px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.15);
+}
+.progress-ring { width: 48px; height: 48px; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
+.progress-ring-inner {
+  width: 36px; height: 36px; border-radius: 50%; background: #fff; color: #00205B;
+  display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700;
+}
+.progress-caption { font-size: 11px; color: #475569; white-space: nowrap; }
+#dst-cheer {
+  position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%) translateY(20px); z-index: 3000;
+  background: #00205B; color: #fff; padding: 10px 20px; border-radius: 999px; font-size: 14px; font-weight: 600;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3); opacity: 0; pointer-events: none; transition: opacity 0.25s, transform 0.25s;
+}
+#dst-cheer.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 .toc-step.locked { opacity: 0.45; cursor: not-allowed; }
 
 /* Policy descriptions page: the already have this policy question */
@@ -594,6 +630,8 @@ DST_PRINT_CSS <- "
 .policy-have-q { font-weight: 600; }
 .policy-card.policy-removed .pname, .policy-card.policy-removed .pdesc { opacity: 0.55; }
 .policy-removed-note { margin-top: 8px; font-size: 13px; font-style: italic; color: #8a5a00; }
+
+@media print { #dst-cheer, .progress-corner { display: none !important; } }
 
 @page { margin: 0.6in; }
 @media print {
@@ -639,23 +677,79 @@ ui <- page_fillable(
     ")),
     tags$style(HTML(DST_PRINT_CSS)),
     tags$script(HTML("
-      // Scoring page: show criterion rows one at a time. A row appears once every
-      // row above it has a rating for every policy; rows already shown stay shown.
+      // Scoring page: show the criteria one group at a time (Data and evidence,
+      // Logistical/process, ...). A group appears once every row in the groups above
+      // it has a rating for every policy; groups already shown stay shown.
+      // A small pop-up message at the bottom of the screen.
+      window.dstCheer = function(msg) {
+        var el = document.getElementById('dst-cheer');
+        if (!el) { el = document.createElement('div'); el.id = 'dst-cheer'; document.body.appendChild(el); }
+        el.textContent = msg;
+        el.classList.add('show');
+        clearTimeout(window.DSTCheerTimer);
+        window.DSTCheerTimer = setTimeout(function() { el.classList.remove('show'); }, 4500);
+      };
       window.DSTReveal = function() {
-        var rows = document.querySelectorAll('.score-grid-scroll .score-row');
-        if (!rows.length) return;
-        var prevDone = true;
-        rows.forEach(function(r) {
-          if (prevDone) r.setAttribute('data-revealed', '1');
+        var els = document.querySelectorAll('.score-grid-scroll [data-group]');
+        if (!els.length) return;
+        var groups = {};
+        els.forEach(function(el) {
+          var g = el.getAttribute('data-group');
+          (groups[g] = groups[g] || []).push(el);
+        });
+        var keys = Object.keys(groups).map(Number).sort(function(a, b) { return a - b; });
+        var prevDone = true, counting = true, doneCount = 0, foundCurrent = false;
+        keys.forEach(function(g) {
+          var members = groups[g];
+          if (prevDone) members.forEach(function(el) { el.setAttribute('data-revealed', '1'); });
           var done = true;
-          r.querySelectorAll('select').forEach(function(sel) { if (sel.value === '') done = false; });
+          members.forEach(function(el) {
+            el.querySelectorAll('select').forEach(function(sel) { if (sel.value === '') done = false; });
+          });
           if (!done) prevDone = false;
+          if (done && counting) doneCount++; else counting = false;
+          // Finished groups fade into the background; the first unfinished one is the current group.
+          var isCurrent = (!done && !foundCurrent);
+          if (isCurrent) foundCurrent = true;
+          members.forEach(function(el) {
+            el.classList.toggle('group-done', done);
+            el.classList.toggle('group-current', isCurrent);
+          });
         });
         var all = true;
-        rows.forEach(function(r) { if (r.getAttribute('data-revealed') !== '1') all = false; });
+        els.forEach(function(el) { if (el.getAttribute('data-revealed') !== '1') all = false; });
         var hint = document.querySelector('.score-reveal-hint');
         if (hint) hint.style.display = all ? 'none' : '';
+        // Cheer when another group has just been finished (not on the first draw).
+        if (window.DSTDoneCount !== undefined && doneCount > window.DSTDoneCount && doneCount > 0) {
+          var name = '';
+          document.querySelectorAll('.score-group-label').forEach(function(l) {
+            if (l.getAttribute('data-group') === String(keys[doneCount - 1])) name = l.textContent;
+          });
+          var left = keys.length - doneCount;
+          window.dstCheer(left === 0
+            ? 'All groups rated. Great work, you are ready for the ranking!'
+            : 'Nice work! ' + name + ' is done. ' + left + (left === 1 ? ' group' : ' groups') + ' to go.');
+        }
+        // Bring the next group into view after one is finished.
+        if (window.DSTDoneCount !== undefined && doneCount > window.DSTDoneCount && doneCount < keys.length) {
+          document.querySelectorAll('.score-group-label').forEach(function(l) {
+            if (l.getAttribute('data-group') === String(keys[doneCount])) {
+              setTimeout(function() { l.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 150);
+            }
+          });
+        }
+        window.DSTDoneCount = doneCount;
       };
+      
+      // Pop-up messages sent from the server (when moving on between pages).
+      (function registerCheer() {
+        if (window.Shiny && Shiny.addCustomMessageHandler) {
+          Shiny.addCustomMessageHandler('dst_cheer', function(m) { window.dstCheer(m); });
+        } else {
+          setTimeout(registerCheer, 50);
+        }
+      })();
       $(document).on('shiny:inputchanged', function(e) {
         if (e.name && e.name.indexOf('s_') === 0) setTimeout(window.DSTReveal, 0);
       });
@@ -690,6 +784,7 @@ ui <- page_fillable(
           actionButton("reset_app", tagList(bs_icon("arrow-counterclockwise"), "Reset to defaults"),
                        class = "btn-reset-sidebar"))
     ),
+    uiOutput("progress_ring"),
     uiOutput("main_content")
   )
 )
@@ -753,6 +848,32 @@ server <- function(input, output, session) {
       updateNumericInput(session, paste0("w_", id), value = defaults[[id]])
     }
     weights_ids(ids)
+  })
+  
+  # Progress wheel in the top-right corner: how far through the tool this person has
+  # got. The early pages count once you've moved past them (so going back doesn't
+  # lower it), and each finished Scoring row adds to it.
+  output$progress_ring <- renderUI({
+    n <- length(step_ids)
+    # Progress counts finished pages up to Scoring, then one unit per finished
+    # Scoring row (a criterion rated for every policy). 100% = the scoring sheet is
+    # completely filled in.
+    n_pre <- match("scoring", step_ids) - 1L          # pages before Scoring
+    ids <- included_criteria()
+    rows_done <- 0L
+    if (furthest() > n_pre && length(included_policies()) > 0) {
+      rows_done <- sum(!(ids %in% missing_scores()$criterion_id))
+    }
+    pct <- round(100 * (min(furthest() - 1L, n_pre) + rows_done) / (n_pre + length(ids)))
+    cur <- match(current_step(), step_ids)
+    label <- if (cur == 1) "Let's start" else sprintf("Step %d of %d", cur - 1, n - 1)
+    div(class = "progress-corner",
+        title = sprintf("%s \u2014 %d%% of the way through", label, pct),
+        div(class = "progress-ring",
+            style = sprintf("background: conic-gradient(#FFB81C %d%%, #E5E7EB 0);", pct),
+            div(class = "progress-ring-inner",
+                if (pct >= 100) bs_icon("check-circle-fill") else sprintf("%d%%", pct))),
+        div(class = "progress-caption", label))
   })
   
   output$toc <- renderUI({
@@ -895,7 +1016,11 @@ server <- function(input, output, session) {
       }
     }
     current_step(target)
-    if (target_idx > furthest()) furthest(target_idx)
+    if (target_idx > furthest()) {
+      furthest(target_idx)
+      msg <- TRANSITION_MSG[target]
+      if (!is.na(msg)) session$sendCustomMessage("dst_cheer", unname(msg))
+    }
     invisible(TRUE)
   }
   
@@ -1055,7 +1180,16 @@ server <- function(input, output, session) {
     
     weights <- weights_now(ids)
     names(weights) <- ids
-    ids <- ids[order(-weights)]
+    
+    # Group the criteria the same way the Criteria and Weights pages do (Data and
+    # evidence, Logistical/process, ...), keeping each group's rows in weight order.
+    cat_of <- criteria$category[match(ids, criteria$id)]
+    groups <- lapply(unique(criteria$category), function(cat) {
+      g <- ids[cat_of == cat]
+      g[order(-weights[g])]
+    })
+    names(groups) <- unique(criteria$category)
+    groups <- groups[lengths(groups) > 0]
     
     header <- fluidRow(class = "weight-row score-header-row",
                        column(3, div(class = "cat-label", "Criterion")),
@@ -1074,42 +1208,55 @@ server <- function(input, output, session) {
       if (!is.null(override)) override else ""
     }
     
-    # Rows are revealed one at a time: show every finished row plus the first
+    # Groups are revealed one at a time: show every finished group plus the first
     # unfinished one. (After this, a small script in the page head reveals the
-    # next row as soon as the current one has a rating for every policy.)
-    row_done <- vapply(ids, function(cid) all(vapply(pols, function(pid) cell_val(cid, pid) != "", logical(1))), logical(1))
-    first_open <- which(!row_done)[1]
-    n_show <- if (is.na(first_open)) length(ids) else first_open
+    # next group as soon as every row in the current one has a rating for every
+    # policy.)
+    group_done <- vapply(groups, function(g) {
+      all(vapply(g, function(cid) all(vapply(pols, function(pid) cell_val(cid, pid) != "", logical(1))), logical(1)))
+    }, logical(1))
+    first_open <- which(!group_done)[1]
+    n_show <- if (is.na(first_open)) length(groups) else first_open
     
-    rows <- lapply(seq_along(ids), function(r) {
-      cid <- ids[r]
-      cells <- lapply(pols, function(pid) {
-        input_id <- paste0("s_", pid, "_", cid)
-        val <- cell_val(cid, pid)
-        column(2,
-               div(id = paste0("flag_", input_id), class = "unscored-flag",
-                   style = if (val != "") "display:none;",
-                   "\u25CF"),
-               selectizeInput(input_id, NULL,
-                              choices = SCORE_GRID_CHOICES, selected = val, width = "100%",
-                              # Render the open menu on <body> so the scrolling grid's
-                              # overflow doesn't clip it at the bottom edge.
-                              options = list(dropdownParent = "body")))
+    grid_rows <- lapply(seq_along(groups), function(gi) {
+      cat_name <- names(groups)[gi]
+      accent <- category_colors[[cat_name]]
+      shown <- if (gi <= n_show) "1"
+      grp_class <- paste(c(if (isTRUE(group_done[[gi]])) "group-done",
+                           if (identical(gi, first_open)) "group-current"), collapse = " ")
+      group_rows <- lapply(groups[[gi]], function(cid) {
+        cells <- lapply(pols, function(pid) {
+          input_id <- paste0("s_", pid, "_", cid)
+          val <- cell_val(cid, pid)
+          column(2,
+                 div(id = paste0("flag_", input_id), class = "unscored-flag",
+                     style = if (val != "") "display:none;",
+                     "\u25CF"),
+                 selectizeInput(input_id, NULL,
+                                choices = SCORE_GRID_CHOICES, selected = val, width = "100%",
+                                # Render the open menu on <body> so the scrolling grid's
+                                # overflow doesn't clip it at the bottom edge.
+                                options = list(dropdownParent = "body")))
+        })
+        fluidRow(class = paste("weight-row score-row", grp_class),
+                 `data-group` = gi, `data-revealed` = shown,
+                 column(3, div(style = "display:flex; align-items:center; gap:8px;",
+                               crit_dot(cid), criteria$name[criteria$id == cid])),
+                 column(1, span(style = "font-family:monospace;color:var(--ink-soft);", weights[[cid]])),
+                 cells
+        )
       })
-      fluidRow(class = "weight-row score-row",
-               `data-revealed` = if (r <= n_show) "1",
-               column(3, div(style = "display:flex; align-items:center; gap:8px;",
-                             crit_dot(cid), criteria$name[criteria$id == cid])),
-               column(1, span(style = "font-family:monospace;color:var(--ink-soft);", weights[[cid]])),
-               cells
-      )
+      tagList(
+        div(class = paste("cat-label score-group-label", grp_class), style = sprintf("color:%s;", accent),
+            `data-group` = gi, `data-revealed` = shown, cat_name),
+        group_rows)
     })
     div(class = "score-grid-scroll",
         div(class = "score-grid-sticky-head", header),
-        div(class = "dst-hint score-reveal-hint", style = if (n_show >= length(ids)) "display:none;",
-            "Finish every rating in a row to reveal the next criterion."),
-        tagList(rows),
-        tags$script(HTML("setTimeout(function() { if (window.DSTReveal) window.DSTReveal(); }, 60);")))
+        div(class = "dst-hint score-reveal-hint", style = if (n_show >= length(groups)) "display:none;",
+            "Finish every rating in this group to reveal the next group of criteria."),
+        tagList(grid_rows),
+        tags$script(HTML("window.DSTDoneCount = undefined; setTimeout(function() { if (window.DSTReveal) window.DSTReveal(); }, 60);")))
   })
   
   output$report_summary <- renderUI({
