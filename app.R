@@ -220,22 +220,41 @@ print_buttons <- function(source_id) {
                   bs_icon("printer"), "Preview & print"))
 }
 
-# One rating slider for the Scoring grid (replaces the old dropdown). Five
-# stops: Not rated | None | Low | Medium | High. "Not rated" is where it starts
-# and means blank (the yellow dot stays and it counts as missing); the other
-# four send "0".."3" -- exactly what the dropdowns sent -- so nothing downstream
-# changes. It is plain HTML rather than a Shiny widget, so a small script in the
-# page head (see DSTSliderInit / scoreSync) reports its value to the server.
-SCORE_SLIDER_LABELS <- c("Not rated", "None", "Low", "Medium", "High")
+# ---- Scoring scale: slide each policy along ONE scale per criterion -----------
+# Each criterion row has a single scale with five stops -- Not rated | None | Low |
+# Medium | High -- and every policy is a draggable marker on it. A marker's stop is
+# that policy's rating. Markers start in "Not rated". The ratings are reported to
+# the server under the same names as before (s_<policy>_<criterion>, "" or
+# "0".."3"), by a script in the page head (DST scale script), so the rest of the
+# app is unchanged. Each marker also prints the policy name, so colour is never the
+# only way to tell them apart, and can be moved with the left/right arrow keys.
+SCALE_LABELS <- c("Not rated", "None", "Low", "Medium", "High")
+POLICY_CHIP_COLORS <- list(
+  flavor   = c(bg = "#003594", fg = "#FFFFFF"),
+  tax      = c(bg = "#FFB81C", fg = "#1F2937"),
+  registry = c(bg = "#770538", fg = "#FFFFFF"),
+  t21      = c(bg = "#66B2E3", fg = "#1F2937")
+)
 
-score_slider <- function(input_id, val) {
-  pos <- if (is.null(val) || identical(val, "")) 0L else as.integer(val) + 1L
-  div(class = paste("score-slider", if (pos == 0L) "unrated"),
-      `data-input` = input_id,
-      tags$input(type = "range", class = "score-slider-input", min = 0, max = 4, step = 1,
-                 value = pos, `aria-valuetext` = SCORE_SLIDER_LABELS[pos + 1L]),
-      div(class = "score-slider-ticks", lapply(1:5, function(i) span())),
-      div(class = "score-slider-label", SCORE_SLIDER_LABELS[pos + 1L]))
+# vals: character vector named by policy id; each is "" (not rated) or "0".."3".
+score_scale <- function(cid, pols, vals) {
+  pos_of <- function(v) if (identical(v, "")) 0L else as.integer(v) + 1L
+  div(class = "pol-scale",
+      lapply(0:4, function(pos) {
+        here <- pols[vapply(pols, function(pid) pos_of(vals[[pid]]) == pos, logical(1))]
+        div(class = paste("scale-col", if (pos == 0) "col-unrated"), `data-pos` = pos,
+            lapply(here, function(pid) {
+              nm <- policies$name[policies$id == pid]
+              cols <- POLICY_CHIP_COLORS[[pid]]
+              div(class = "pol-chip", tabindex = 0, role = "slider",
+                  `data-input` = paste0("s_", pid, "_", cid),
+                  `data-order` = match(pid, policies$id), `data-pos` = pos,
+                  `aria-valuemin` = 0, `aria-valuemax` = 4, `aria-valuenow` = pos,
+                  `aria-valuetext` = paste0(nm, ": ", SCALE_LABELS[pos + 1]),
+                  style = sprintf("background:%s;color:%s;", cols[["bg"]], cols[["fg"]]),
+                  nm)
+            }))
+      }))
 }
 
 # ---- Jargon glossary -------------------------------------------------
@@ -301,8 +320,11 @@ compute_initial_weights <- function(included_ids) {
 # set, so customised weights are kept but still add up to 100.
 spread_weights <- function(base, ids) {
   n <- length(ids)
-  raw <- pmax(0, base + (100 - sum(base)) / n)
+  # (pmax keeps the names of its FIRST argument, so the weights go first -- otherwise
+  # the result loses its criterion names and the Weights page fails to find its values.)
+  raw <- pmax(base + (100 - sum(base)) / n, 0)
   rounded <- round(raw)
+  names(rounded) <- ids
   diff <- 100 - sum(rounded)
   if (diff != 0 && n > 0) {
     k <- which.max(rounded)
@@ -473,6 +495,14 @@ read_scores_file <- function(path) {
 step_ids    <- c("intro", "example", "policy_desc", "criteria", "weights", "scoring", "results", "next_steps")
 step_labels <- c("Introduction", "Example use case", "Policy descriptions", "Criteria", "Weights", "Scoring", "Ranking", "What to do now")
 
+# The pop-up shown the first time someone moves on from the Criteria, Weights or
+# Scoring page. Keyed by the step they are moving TO.
+TRANSITION_MSG <- c(
+  weights = "Nice job! Next up: deciding how much each criterion matters.",
+  scoring = "Great! Only scoring left to go!",
+  results = "Nice job! Now let's see how the policies compare."
+)
+
 # "What you'll do next" timeline on the Introduction page. Each entry maps
 # to a real step, so clicking it jumps straight there.
 intro_timeline <- list(
@@ -580,16 +610,39 @@ DST_PRINT_CSS <- "
 
 .print-source-hidden { display: none; }
 .score-grid-scroll [data-group]:not([data-revealed='1']) { display: none; }
-.score-group-label { margin-top: 14px; }
+.score-group-label { margin-top: 14px; scroll-margin-top: 70px; }
 
-/* Rating sliders on the Scoring page */
-.score-slider { padding: 2px 2px 0; }
-.score-slider-input { width: 100%; margin: 0; cursor: pointer; accent-color: #003594; }
-.score-slider.unrated .score-slider-input { accent-color: #9aa5b5; }
-.score-slider-ticks { display: flex; justify-content: space-between; padding: 0 7px; margin-top: -2px; pointer-events: none; }
-.score-slider-ticks span { width: 1px; height: 5px; background: #9aa5b5; }
-.score-slider-label { font-size: 12px; font-weight: 600; text-align: center; margin-top: 2px; color: #1f2937; }
-.score-slider.unrated .score-slider-label { font-weight: 400; font-style: italic; color: #6b7280; }
+/* Scoring: finished groups fade back (hover or focus brings them forward again); the current group stands out */
+.score-grid-scroll .group-done { opacity: 0.4; transition: opacity 0.3s; }
+.score-grid-scroll .group-done:hover, .score-grid-scroll .group-done:focus-within { opacity: 1; }
+.score-grid-scroll .score-row.group-current { background: rgba(255, 184, 28, 0.08); }
+
+/* Scoring scale: one scale per criterion, one draggable marker per policy */
+.pol-scale-header { display: grid; grid-template-columns: repeat(5, 1fr); text-align: center; }
+.pol-scale-header div { font-size: 12px; font-weight: 600; color: #475569; }
+.pol-scale-header div:first-child { font-weight: 400; font-style: italic; color: #6b7280; }
+.pol-scale { position: relative; display: grid; grid-template-columns: repeat(5, 1fr); }
+.pol-scale::before { content: ''; position: absolute; top: 8px; left: 10%; right: 10%; height: 2px; background: #cbd5e1; }
+.scale-col {
+  position: relative; min-height: 48px; padding: 18px 3px 6px;
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  border-left: 1px dashed #d9dee8;
+}
+.scale-col:first-child { border-left: 0; }
+.scale-col::before {
+  content: ''; position: absolute; top: 4px; left: 50%; width: 9px; height: 9px;
+  margin-left: -4px; border-radius: 50%; background: #003594; box-sizing: border-box;
+}
+.scale-col.col-unrated::before { background: #fff; border: 2px solid #9aa5b5; }
+.scale-col.drop-target { background: rgba(0, 53, 148, 0.08); }
+.pol-chip {
+  padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; line-height: 1.3;
+  white-space: nowrap; cursor: grab; user-select: none; -webkit-user-select: none; touch-action: none;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+}
+.col-unrated .pol-chip { outline: 2px dashed #9aa5b5; outline-offset: 1px; }
+.pol-chip.dragging { cursor: grabbing; position: relative; z-index: 50; box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35); }
+.pol-chip:focus-visible { outline: 3px solid #FFB81C; outline-offset: 2px; }
 .print-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0 16px; }
 
 #print-preview {
@@ -614,6 +667,25 @@ DST_PRINT_CSS <- "
 
 .footer-nav .print-actions { margin: 0; justify-content: center; }
 .weights-actions { margin: 4px 0 12px; }
+
+/* Progress wheel (top-right corner) and pop-up cheer */
+.progress-corner {
+  position: fixed; top: 12px; right: 16px; z-index: 1500; display: flex; flex-direction: column;
+  align-items: center; gap: 2px; background: #fff; border-radius: 14px; padding: 6px 10px 5px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.15);
+}
+.progress-ring { width: 48px; height: 48px; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
+.progress-ring-inner {
+  width: 36px; height: 36px; border-radius: 50%; background: #fff; color: #00205B;
+  display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700;
+}
+.progress-caption { font-size: 11px; color: #475569; white-space: nowrap; }
+#dst-cheer {
+  position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%) translateY(20px); z-index: 3000;
+  background: #00205B; color: #fff; padding: 10px 20px; border-radius: 999px; font-size: 14px; font-weight: 600;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3); opacity: 0; pointer-events: none; transition: opacity 0.25s, transform 0.25s;
+}
+#dst-cheer.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 .toc-step.locked { opacity: 0.45; cursor: not-allowed; }
 
 /* Policy descriptions page: the already have this policy question */
@@ -622,6 +694,8 @@ DST_PRINT_CSS <- "
 .policy-have-q { font-weight: 600; }
 .policy-card.policy-removed .pname, .policy-card.policy-removed .pdesc { opacity: 0.55; }
 .policy-removed-note { margin-top: 8px; font-size: 13px; font-style: italic; color: #8a5a00; }
+
+@media print { #dst-cheer, .progress-corner { display: none !important; } }
 
 @page { margin: 0.6in; }
 @media print {
@@ -670,6 +744,15 @@ ui <- page_fillable(
       // Scoring page: show the criteria one group at a time (Data and evidence,
       // Logistical/process, ...). A group appears once every row in the groups above
       // it has a rating for every policy; groups already shown stay shown.
+      // A small pop-up message at the bottom of the screen.
+      window.dstCheer = function(msg) {
+        var el = document.getElementById('dst-cheer');
+        if (!el) { el = document.createElement('div'); el.id = 'dst-cheer'; document.body.appendChild(el); }
+        el.textContent = msg;
+        el.classList.add('show');
+        clearTimeout(window.DSTCheerTimer);
+        window.DSTCheerTimer = setTimeout(function() { el.classList.remove('show'); }, 4500);
+      };
       window.DSTReveal = function() {
         var els = document.querySelectorAll('.score-grid-scroll [data-group]');
         if (!els.length) return;
@@ -679,44 +762,150 @@ ui <- page_fillable(
           (groups[g] = groups[g] || []).push(el);
         });
         var keys = Object.keys(groups).map(Number).sort(function(a, b) { return a - b; });
-        var prevDone = true;
+        var prevDone = true, counting = true, doneCount = 0, foundCurrent = false;
         keys.forEach(function(g) {
           var members = groups[g];
           if (prevDone) members.forEach(function(el) { el.setAttribute('data-revealed', '1'); });
           var done = true;
           members.forEach(function(el) {
-            el.querySelectorAll('.score-slider-input').forEach(function(sl) { if (sl.value === '0') done = false; });
+            if (el.querySelector('.col-unrated .pol-chip')) done = false;
           });
           if (!done) prevDone = false;
+          if (done && counting) doneCount++; else counting = false;
+          // Finished groups fade into the background; the first unfinished one is the current group.
+          var isCurrent = (!done && !foundCurrent);
+          if (isCurrent) foundCurrent = true;
+          members.forEach(function(el) {
+            el.classList.toggle('group-done', done);
+            el.classList.toggle('group-current', isCurrent);
+          });
         });
         var all = true;
         els.forEach(function(el) { if (el.getAttribute('data-revealed') !== '1') all = false; });
         var hint = document.querySelector('.score-reveal-hint');
         if (hint) hint.style.display = all ? 'none' : '';
+        // Cheer when another group has just been finished (not on the first draw).
+        if (window.DSTDoneCount !== undefined && doneCount > window.DSTDoneCount && doneCount > 0) {
+          var name = '';
+          document.querySelectorAll('.score-group-label').forEach(function(l) {
+            if (l.getAttribute('data-group') === String(keys[doneCount - 1])) name = l.textContent;
+          });
+          var left = keys.length - doneCount;
+          window.dstCheer(left === 0
+            ? 'All groups rated. Great work, you are ready for the ranking!'
+            : 'Nice work! ' + name + ' is done. ' + left + (left === 1 ? ' group' : ' groups') + ' to go.');
+        }
+        // Bring the next group into view after one is finished.
+        if (window.DSTDoneCount !== undefined && doneCount > window.DSTDoneCount && doneCount < keys.length) {
+          document.querySelectorAll('.score-group-label').forEach(function(l) {
+            if (l.getAttribute('data-group') === String(keys[doneCount])) {
+              setTimeout(function() { l.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 150);
+            }
+          });
+        }
+        window.DSTDoneCount = doneCount;
       };
+      
+      // Pop-up messages sent from the server (when moving on between pages).
+      (function registerCheer() {
+        if (window.Shiny && Shiny.addCustomMessageHandler) {
+          Shiny.addCustomMessageHandler('dst_cheer', function(m) { window.dstCheer(m); });
+        } else {
+          setTimeout(registerCheer, 50);
+        }
+      })();
       $(document).on('shiny:inputchanged', function(e) {
         if (e.name && e.name.indexOf('s_') === 0) setTimeout(window.DSTReveal, 0);
       });
-      
-      // Rating sliders: update the label/colour and tell the server the rating
-      // ('' = Not rated, otherwise '0'..'3' for None..High).
-      var SCORE_LABELS = ['Not rated', 'None', 'Low', 'Medium', 'High'];
-      function scoreSync(sl, send) {
-        var pos = parseInt(sl.value, 10);
-        var wrap = sl.closest('.score-slider');
-        if (!wrap) return;
-        wrap.classList.toggle('unrated', pos === 0);
-        var lab = wrap.querySelector('.score-slider-label');
-        if (lab) lab.textContent = SCORE_LABELS[pos];
-        sl.setAttribute('aria-valuetext', SCORE_LABELS[pos]);
-        if (send && window.Shiny && Shiny.setInputValue) {
-          Shiny.setInputValue(wrap.getAttribute('data-input'), pos === 0 ? '' : String(pos - 1));
+    ")),
+    tags$script(HTML("
+      // DST scale script: policy markers on the Scoring scale. Drag a marker to a
+      // stop (it snaps to the stop under the pointer), or focus it and press the
+      // left/right arrow keys. Each move reports the rating to the server:
+      // '' = Not rated, otherwise '0'..'3' for None..High.
+      (function() {
+        var LABELS = ['Not rated', 'None', 'Low', 'Medium', 'High'];
+        var drag = null;
+        
+        function report(chip, pos) {
+          if (window.Shiny && Shiny.setInputValue) {
+            Shiny.setInputValue(chip.getAttribute('data-input'), pos === 0 ? '' : String(pos - 1));
+          }
         }
-      }
-      window.DSTSliderInit = function() {
-        document.querySelectorAll('.score-slider-input').forEach(function(sl) { scoreSync(sl, true); });
-      };
-      $(document).on('input change', '.score-slider-input', function() { scoreSync(this, true); });
+        function placeChip(chip, col, send) {
+          var pos = parseInt(col.getAttribute('data-pos'), 10);
+          col.appendChild(chip);
+          var kids = Array.prototype.slice.call(col.querySelectorAll('.pol-chip'));
+          kids.sort(function(a, b) { return (+a.getAttribute('data-order')) - (+b.getAttribute('data-order')); });
+          kids.forEach(function(k) { col.appendChild(k); });
+          chip.setAttribute('data-pos', pos);
+          chip.setAttribute('aria-valuenow', pos);
+          chip.setAttribute('aria-valuetext', chip.textContent + ': ' + LABELS[pos]);
+          if (send) report(chip, pos);
+        }
+        function colAt(scale, x) {
+          var cols = scale.querySelectorAll('.scale-col');
+          if (x <= cols[0].getBoundingClientRect().left) return cols[0];
+          for (var i = 0; i < cols.length; i++) {
+            var r = cols[i].getBoundingClientRect();
+            if (x >= r.left && x <= r.right) return cols[i];
+          }
+          return cols[cols.length - 1];
+        }
+        function showTarget(scale, col) {
+          scale.querySelectorAll('.scale-col').forEach(function(c) { c.classList.toggle('drop-target', c === col); });
+        }
+        
+        document.addEventListener('pointerdown', function(e) {
+          var chip = e.target.closest ? e.target.closest('.pol-chip') : null;
+          if (!chip) return;
+          drag = { chip: chip, scale: chip.closest('.pol-scale'), x0: e.clientX, y0: e.clientY };
+          chip.setPointerCapture(e.pointerId);
+          chip.classList.add('dragging');
+          e.preventDefault();
+        });
+        document.addEventListener('pointermove', function(e) {
+          if (!drag) return;
+          drag.chip.style.transform = 'translate(' + (e.clientX - drag.x0) + 'px,' + (e.clientY - drag.y0) + 'px)';
+          showTarget(drag.scale, colAt(drag.scale, e.clientX));
+        });
+        function endDrag(e, drop) {
+          if (!drag) return;
+          var chip = drag.chip, scale = drag.scale;
+          var col = colAt(scale, e.clientX);
+          chip.style.transform = '';
+          chip.classList.remove('dragging');
+          showTarget(scale, null);
+          drag = null;
+          if (drop) placeChip(chip, col, true);
+        }
+        document.addEventListener('pointerup', function(e) { endDrag(e, true); });
+        document.addEventListener('pointercancel', function(e) { endDrag(e, false); });
+        
+        document.addEventListener('keydown', function(e) {
+          var chip = e.target.closest ? e.target.closest('.pol-chip') : null;
+          if (!chip) return;
+          var pos = parseInt(chip.getAttribute('data-pos'), 10);
+          var next = pos;
+          if (e.key === 'ArrowRight') next = Math.min(4, pos + 1);
+          else if (e.key === 'ArrowLeft') next = Math.max(0, pos - 1);
+          else if (e.key === 'Home') next = 0;
+          else if (e.key === 'End') next = 4;
+          else return;
+          e.preventDefault();
+          if (next === pos) return;
+          var cols = chip.closest('.pol-scale').querySelectorAll('.scale-col');
+          placeChip(chip, cols[next], true);
+          chip.focus();
+        });
+        
+        // After the Scoring grid is drawn, tell the server where every marker starts.
+        window.DSTChipInit = function() {
+          document.querySelectorAll('.pol-chip').forEach(function(chip) {
+            report(chip, parseInt(chip.getAttribute('data-pos'), 10));
+          });
+        };
+      })();
     ")),
     tags$script(HTML("
       // Hide a cell's 'unscored' dot as soon as its dropdown gets a value,
@@ -748,6 +937,7 @@ ui <- page_fillable(
           actionButton("reset_app", tagList(bs_icon("arrow-counterclockwise"), "Reset to defaults"),
                        class = "btn-reset-sidebar"))
     ),
+    uiOutput("progress_ring"),
     uiOutput("main_content")
   )
 )
@@ -811,6 +1001,32 @@ server <- function(input, output, session) {
       updateNumericInput(session, paste0("w_", id), value = defaults[[id]])
     }
     weights_ids(ids)
+  })
+  
+  # Progress wheel in the top-right corner: how far through the tool this person has
+  # got. The early pages count once you've moved past them (so going back doesn't
+  # lower it), and each finished Scoring row adds to it.
+  output$progress_ring <- renderUI({
+    n <- length(step_ids)
+    # Progress counts finished pages up to Scoring, then one unit per finished
+    # Scoring row (a criterion rated for every policy). 100% = the scoring sheet is
+    # completely filled in.
+    n_pre <- match("scoring", step_ids) - 1L          # pages before Scoring
+    ids <- included_criteria()
+    rows_done <- 0L
+    if (furthest() > n_pre && length(included_policies()) > 0) {
+      rows_done <- sum(!(ids %in% missing_scores()$criterion_id))
+    }
+    pct <- round(100 * (min(furthest() - 1L, n_pre) + rows_done) / (n_pre + length(ids)))
+    cur <- match(current_step(), step_ids)
+    label <- if (cur == 1) "Let's start" else sprintf("Step %d of %d", cur - 1, n - 1)
+    div(class = "progress-corner",
+        title = sprintf("%s \u2014 %d%% of the way through", label, pct),
+        div(class = "progress-ring",
+            style = sprintf("background: conic-gradient(#FFB81C %d%%, #E5E7EB 0);", pct),
+            div(class = "progress-ring-inner",
+                if (pct >= 100) bs_icon("check-circle-fill") else sprintf("%d%%", pct))),
+        div(class = "progress-caption", label))
   })
   
   output$toc <- renderUI({
@@ -953,7 +1169,11 @@ server <- function(input, output, session) {
       }
     }
     current_step(target)
-    if (target_idx > furthest()) furthest(target_idx)
+    if (target_idx > furthest()) {
+      furthest(target_idx)
+      msg <- TRANSITION_MSG[target]
+      if (!is.na(msg)) session$sendCustomMessage("dst_cheer", unname(msg))
+    }
     invisible(TRUE)
   }
   
@@ -1127,7 +1347,7 @@ server <- function(input, output, session) {
     header <- fluidRow(class = "weight-row score-header-row",
                        column(3, div(class = "cat-label", "Criterion")),
                        column(1, div(class = "cat-label", "Weight")),
-                       lapply(included_policies(), function(pid) column(2, strong(policies$name[policies$id == pid])))
+                       column(8, div(class = "pol-scale-header", lapply(SCALE_LABELS, function(l) div(l))))
     )
     up_scores <- uploaded_scores()
     pols <- included_policies()
@@ -1155,36 +1375,30 @@ server <- function(input, output, session) {
       cat_name <- names(groups)[gi]
       accent <- category_colors[[cat_name]]
       shown <- if (gi <= n_show) "1"
+      grp_class <- paste(c(if (isTRUE(group_done[[gi]])) "group-done",
+                           if (identical(gi, first_open)) "group-current"), collapse = " ")
       group_rows <- lapply(groups[[gi]], function(cid) {
-        cells <- lapply(pols, function(pid) {
-          input_id <- paste0("s_", pid, "_", cid)
-          val <- cell_val(cid, pid)
-          column(2,
-                 div(id = paste0("flag_", input_id), class = "unscored-flag",
-                     style = if (val != "") "display:none;",
-                     "\u25CF"),
-                 score_slider(input_id, val))
-        })
-        fluidRow(class = "weight-row score-row",
+        vals <- vapply(pols, function(pid) cell_val(cid, pid), character(1))
+        fluidRow(class = paste("weight-row score-row", grp_class),
                  `data-group` = gi, `data-revealed` = shown,
                  column(3, div(style = "display:flex; align-items:center; gap:8px;",
                                crit_dot(cid), criteria$name[criteria$id == cid])),
                  column(1, span(style = "font-family:monospace;color:var(--ink-soft);", weights[[cid]])),
-                 cells
+                 column(8, score_scale(cid, pols, vals))
         )
       })
       tagList(
-        div(class = "cat-label score-group-label", style = sprintf("color:%s;", accent),
+        div(class = paste("cat-label score-group-label", grp_class), style = sprintf("color:%s;", accent),
             `data-group` = gi, `data-revealed` = shown, cat_name),
         group_rows)
     })
     div(class = "score-grid-scroll",
         div(class = "score-grid-sticky-head", header),
-        div(class = "dst-hint", "Drag each slider to set a rating. Sliders start at Not rated."),
+        div(class = "dst-hint", "Drag each policy to the rating you want to give it, or select it and use the left and right arrow keys. Policies start at Not rated."),
         div(class = "dst-hint score-reveal-hint", style = if (n_show >= length(groups)) "display:none;",
             "Finish every rating in this group to reveal the next group of criteria."),
         tagList(grid_rows),
-        tags$script(HTML("setTimeout(function() { if (window.DSTSliderInit) window.DSTSliderInit(); if (window.DSTReveal) window.DSTReveal(); }, 60);")))
+        tags$script(HTML("window.DSTDoneCount = undefined; setTimeout(function() { if (window.DSTChipInit) window.DSTChipInit(); if (window.DSTReveal) window.DSTReveal(); }, 60);")))
   })
   
   output$report_summary <- renderUI({
@@ -1194,7 +1408,6 @@ server <- function(input, output, session) {
     totals <- aggregate(weighted_contribution ~ policy_id, contrib, sum)
     totals$policy_name <- policies$name[match(totals$policy_id, policies$id)]
     totals <- totals[order(-totals$weighted_contribution), ]
-    totals$pct <- pmax(0, pmin(100, 100 * totals$weighted_contribution / MAX_POSSIBLE))
     n_policies <- nrow(totals)
     
     # Headline: name the top and bottom scorer, each with its biggest driver.
@@ -1205,8 +1418,8 @@ server <- function(input, output, session) {
     top_seg$eff_score <- effective_score(top_seg$raw_score, top_seg$is_reverse)
     top_drivers <- head(top_seg$cname[top_seg$eff_score >= 2], 2)
     
-    headline <- sprintf("%s scored highest at %.0f%%%s.",
-                        totals$policy_name[1], totals$pct[1],
+    headline <- sprintf("%s scored highest with %.2f out of %d points%s.",
+                        totals$policy_name[1], totals$weighted_contribution[1], MAX_POSSIBLE,
                         if (length(top_drivers) > 0) sprintf(", driven mainly by %s", paste(top_drivers, collapse = " and ")) else "")
     
     if (n_policies > 1) {
@@ -1217,25 +1430,26 @@ server <- function(input, output, session) {
       low_seg$eff_score <- effective_score(low_seg$raw_score, low_seg$is_reverse)
       low_drags <- head(low_seg$cname[low_seg$eff_score == 1], 2)
       
-      headline <- paste0(headline, sprintf(" %s scored lowest at %.0f%%%s.",
-                                           totals$policy_name[n_policies], totals$pct[n_policies],
+      headline <- paste0(headline, sprintf(" %s scored lowest with %.2f out of %d points%s.",
+                                           totals$policy_name[n_policies], totals$weighted_contribution[n_policies], MAX_POSSIBLE,
                                            if (length(low_drags) > 0) sprintf(", held back by %s", paste(low_drags, collapse = " and ")) else ""))
     }
     
     # Flag it when the top score(s) are close enough that "highest" shouldn't
-    # be read as a clear-cut winner -- 5 percentage points is a judgment call,
+    # be read as a clear-cut winner -- 0.15 points (5% of the 3-point maximum) is a judgment call,
     # adjust here if your team wants a tighter or looser bar.
     closeness_note <- NULL
     if (n_policies > 1) {
-      gap <- totals$pct[1] - totals$pct[2]
-      if (gap <= 5) {
-        tied_names <- totals$policy_name[totals$pct >= totals$pct[1] - 5]
-        closeness_note <- if (round(gap) == 0) {
+      best <- totals$weighted_contribution[1]
+      gap <- best - totals$weighted_contribution[2]
+      if (gap <= 0.15) {
+        tied_names <- totals$policy_name[totals$weighted_contribution >= best - 0.15]
+        closeness_note <- if (round(gap, 2) == 0) {
           sprintf("%s are essentially tied \u2014 treat this as a close call, not a clear winner.",
                   paste(tied_names, collapse = " and "))
         } else {
-          sprintf("%s are within %d percentage points of each other \u2014 treat this as a close call, not a clear winner.",
-                  paste(tied_names, collapse = " and "), round(gap))
+          sprintf("%s are within %.2f points of each other \u2014 treat this as a close call, not a clear winner.",
+                  paste(tied_names, collapse = " and "), gap)
         }
       }
     }
@@ -1287,7 +1501,6 @@ server <- function(input, output, session) {
       rank  <- totals$rank[i]
       tied  <- sum(totals$rank == rank) > 1
       total <- totals$weighted_contribution[i]
-      pct   <- max(0, min(100, 100 * total / MAX_POSSIBLE))
       pname <- totals$policy_name[i]
       pdesc <- policies$description[policies$id == pid]
       
@@ -1326,8 +1539,8 @@ server <- function(input, output, session) {
         list(tags$li(class = "driver-empty", "Nothing rated Low \u2014 no clear weak spots."))
       neutral_items <- if (length(neutral_idx) > 0) lapply(neutral_idx, function(j) tags$li(describe_item(j))) else NULL
       
-      lead <- sprintf("%s ranked #%d of %d%s, scoring %.0f%% of the strongest possible case (%.1f of %d points).",
-                      pname, rank, n_policies, if (tied) " (tied)" else "", pct, total, MAX_POSSIBLE)
+      lead <- sprintf("%s ranked #%d of %d%s.",
+                      pname, rank, n_policies, if (tied) " (tied)" else "")
       
       table_rows <- lapply(seq_len(nrow(seg)), function(j) {
         cid <- seg$criterion_id[j]
@@ -1336,7 +1549,7 @@ server <- function(input, output, session) {
                   span(class = "legend-dot", style = sprintf("background:%s;", crit_colors[[cid]])),
                   seg$cname[j]),
           tags$td(class = "pr-td-rating", seg$label[j]),
-          tags$td(class = "pr-td-weight", sprintf("%.0f%%", seg$weight_pct[j])),
+          tags$td(class = "pr-td-weight", sprintf("%.0f pts", seg$weight_pct[j])),
           tags$td(class = "pr-td-contrib", sprintf("%.2f", seg$weighted_contribution[j]))
         )
       })
@@ -1366,7 +1579,7 @@ server <- function(input, output, session) {
                        tags$summary("Show criterion-by-criterion breakdown"),
                        tags$table(class = "policy-report-table",
                                   tags$thead(tags$tr(
-                                    tags$th("Criterion"), tags$th("Rating"), tags$th("Weight"), tags$th("Contribution")
+                                    tags$th("Criterion"), tags$th("Rating"), tags$th("Weight (of 100)"), tags$th("Contribution")
                                   )),
                                   tags$tbody(table_rows)
                        )
@@ -1431,7 +1644,7 @@ server <- function(input, output, session) {
                       style = sprintf("width:%.3f%%;", pct), segs_html)
               ),
               div(class = "rank-sub",
-                  sprintf("%.1f of a possible %d points", total, MAX_POSSIBLE)),
+                  sprintf("%.2f out of a possible %d points", total, MAX_POSSIBLE)),
               div(id = cap_id, class = "rank-seg-caption")
           )
       )
@@ -1440,7 +1653,7 @@ server <- function(input, output, session) {
     axis <- div(class = "rank-axis",
                 div(class = "spacer"),
                 div(class = "rank-axis-labels",
-                    span("0%"), span("25%"), span("50%"), span("75%"), span("100% (strongest possible case)"))
+                    span("0"), span("1"), span("2"), span("3 (highest possible score)"))
     )
     
     legend <- div(class = "rank-legend",
@@ -1596,14 +1809,14 @@ server <- function(input, output, session) {
                                  div(class = "report-intro",
                                      div(class = "report-intro-title", "How to read this report"),
                                      p("Each policy below was scored using the criteria your team chose, weighted by how important your team said they were, and rated None/Low/Medium/High using local data, published evidence, and staff judgment."),
-                                     p("The percentage next to each policy is how close it comes to the strongest possible case \u2014 100% would mean every criterion was rated as favorably as possible."),
+                                     p(sprintf("Each policy's total score is out of a possible %d points \u2014 %d would mean every criterion was rated as favorably as possible.", MAX_POSSIBLE, MAX_POSSIBLE)),
                                      p("Three criteria run in reverse: for ", strong("industry pushback"), ", ", strong("preemption"), ", and ", strong("net budgetary impact"), ", a lower rating is the better outcome, so a policy rated \u201cNone\u201d on these adds the most to its score, and \u201cHigh\u201d adds the least."),
                                      p("For each policy, the green box lists what's helping its case and the red box lists what's genuinely holding it back. A gray box appears too if anything is rated in a way that contributes nothing either way \u2014 the table underneath has the full, criterion-by-criterion math.")
                                  ),
                                  uiOutput("policy_reports"),
                                  div(class = "results-chart-section",
                                      page_heading("bar-chart-line", "How the policies stack up"),
-                                     p(class = "dst-hint", "Each bar shows how close a policy comes to the strongest possible case \u2014 100% would mean every criterion you selected was rated High. Segment colors show which criteria are driving that score; hover or tap a segment for its exact contribution."),
+                                     p(class = "dst-hint", sprintf("Each bar shows a policy's total score out of a possible %d points \u2014 %d would mean every criterion you selected was rated as favorably as possible. Segment colors show which criteria are driving that score; hover or tap a segment for its exact contribution.", MAX_POSSIBLE, MAX_POSSIBLE)),
                                      uiOutput("results_board")
                                  )
                    ),
