@@ -220,41 +220,56 @@ print_buttons <- function(source_id) {
                   bs_icon("printer"), "Preview & print"))
 }
 
-# ---- Scoring scale: slide each policy along ONE scale per criterion -----------
-# Each criterion row has a single scale with five stops -- Not rated | None | Low |
-# Medium | High -- and every policy is a draggable marker on it. A marker's stop is
-# that policy's rating. Markers start in "Not rated". The ratings are reported to
-# the server under the same names as before (s_<policy>_<criterion>, "" or
-# "0".."3"), by a script in the page head (DST scale script), so the rest of the
-# app is unchanged. Each marker also prints the policy name, so colour is never the
-# only way to tell them apart, and can be moved with the left/right arrow keys.
-SCALE_LABELS <- c("Not rated", "None", "Low", "Medium", "High")
-POLICY_CHIP_COLORS <- list(
-  flavor   = c(bg = "#003594", fg = "#FFFFFF"),
-  tax      = c(bg = "#FFB81C", fg = "#1F2937"),
-  registry = c(bg = "#770538", fg = "#FFFFFF"),
-  t21      = c(bg = "#66B2E3", fg = "#1F2937")
+# ---- Scoring page: dot-plot layout (from the Figma design) -----------------------
+# Criteria are shown one group at a time (tabs across the top). Each criterion is a
+# card with five stops -- Not rated | None | Low | Medium | High -- and every policy
+# is a dot that sits on one stop. Move a dot by dragging it, or select it and click a
+# stop, or use the left/right arrow keys. Ratings are reported to the server under
+# s_<policy>_<criterion> ("" = not rated, "0".."3"), exactly as before, so the ranking,
+# the progress wheel and the "scores missing" check all work unchanged.
+SG_STOPS <- c("Not rated", "None", "Low", "Medium", "High")
+SG_POLICY <- data.frame(
+  id      = c("flavor", "tax", "registry", "t21"),
+  compact = c("Flavor ban", "10% tax", "Registry", "T21"),
+  short   = c("FB", "ET", "ER", "T21"),
+  color   = c("#2865d8", "#8a4fc7", "#16837a", "#c96a27"),
+  stringsAsFactors = FALSE
+)
+SG_GROUP_TEXT <- c(
+  "Data and evidence"       = "Strength, relevance, and applicability of the evidence",
+  "Logistical/process"      = "Practical and political feasibility of implementation",
+  "Expected policy support" = "Likely support from decision-makers, partners, and the public"
 )
 
+sg_dot <- function(pid, cid, pos) {
+  sp <- SG_POLICY[SG_POLICY$id == pid, ]
+  nm <- policies$name[policies$id == pid]
+  div(class = "sg-dot", role = "button", tabindex = 0, draggable = "true", title = nm,
+      `aria-label` = sprintf("%s: %s. Use the left and right arrow keys to change the score.", nm, SG_STOPS[pos + 1]),
+      `data-input` = paste0("s_", pid, "_", cid), `data-criterion` = cid, `data-policy` = pid,
+      `data-order` = match(pid, policies$id), `data-pos` = pos, `data-name` = nm,
+      span(class = "sg-dot-full", sp$compact),
+      span(class = "sg-dot-short", sp$short))
+}
+
 # vals: character vector named by policy id; each is "" (not rated) or "0".."3".
-score_scale <- function(cid, pols, vals) {
+sg_card <- function(cid, pols, vals, weight, accent) {
   pos_of <- function(v) if (identical(v, "")) 0L else as.integer(v) + 1L
-  div(class = "pol-scale",
-      lapply(0:4, function(pos) {
-        here <- pols[vapply(pols, function(pid) pos_of(vals[[pid]]) == pos, logical(1))]
-        div(class = paste("scale-col", if (pos == 0) "col-unrated"), `data-pos` = pos,
-            lapply(here, function(pid) {
-              nm <- policies$name[policies$id == pid]
-              cols <- POLICY_CHIP_COLORS[[pid]]
-              div(class = "pol-chip", tabindex = 0, role = "slider",
-                  `data-input` = paste0("s_", pid, "_", cid),
-                  `data-order` = match(pid, policies$id), `data-pos` = pos,
-                  `aria-valuemin` = 0, `aria-valuemax` = 4, `aria-valuenow` = pos,
-                  `aria-valuetext` = paste0(nm, ": ", SCALE_LABELS[pos + 1]),
-                  style = sprintf("background:%s;color:%s;", cols[["bg"]], cols[["fg"]]),
-                  nm)
-            }))
-      }))
+  cname <- criteria$name[criteria$id == cid]
+  stops <- lapply(0:4, function(pos) {
+    here <- pols[vapply(pols, function(pid) pos_of(vals[[pid]]) == pos, logical(1))]
+    div(class = paste("sg-stop", if (pos == 0) "sg-stop-unrated" else paste0("sg-score-", pos - 1)),
+        `data-criterion` = cid, `data-pos` = pos,
+        div(class = "sg-stop-label", SG_STOPS[pos + 1], if (pos > 0) tags$b(pos - 1)),
+        div(class = "sg-stop-track"),
+        div(class = "sg-stop-dots", lapply(here, function(pid) sg_dot(pid, cid, pos))))
+  })
+  default_text <- "Drag a policy, or select it and choose a score"
+  div(class = "sg-card", style = sprintf("border-left-color:%s;", accent),
+      div(class = "sg-card-info",
+          div(class = "sg-card-title", h3(cname), span(class = "sg-weight", sprintf("Weight %s", weight))),
+          p(class = "sg-instruction", `data-default` = default_text, default_text)),
+      div(class = "sg-plot", role = "group", `aria-label` = sprintf("Scores for %s", cname), stops))
 }
 
 # ---- One-page summary -------------------------------------------------------
@@ -810,16 +825,6 @@ DST_PRINT_CSS <- "
 .col-unrated .pol-chip { outline: 2px dashed #9aa5b5; outline-offset: 1px; }
 .pol-chip.dragging { cursor: grabbing; position: relative; z-index: 50; box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35); }
 .pol-chip:focus-visible { outline: 3px solid #FFB81C; outline-offset: 2px; }
-
-/* Lanes: every policy has its own lane so rows keep a fixed height. Only the top lane draws
-   the track, the notches and the dividers; the lanes below it are invisible. */
-.pol-lanes .pol-scale::before { display: none; }
-.pol-lanes .scale-col { min-height: 28px; padding: 3px 2px; justify-content: center; border-left: 0; }
-.pol-lanes .scale-col::before { display: none; }
-.pol-lanes > .pol-scale:first-child::before { display: block; }
-.pol-lanes > .pol-scale:first-child .scale-col { min-height: 46px; padding-top: 20px; border-left: 1px dashed #d9dee8; }
-.pol-lanes > .pol-scale:first-child .scale-col:first-child { border-left: 0; }
-.pol-lanes > .pol-scale:first-child .scale-col::before { display: block; }
 .print-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0 16px; }
 
 #print-preview {
@@ -948,48 +953,48 @@ ONEPAGE_CSS <- "
 .op-brand { display: flex; gap: 10px; align-items: center; }
 .op-brand-mark { display: grid; width: 30px; height: 30px; place-items: center; color: #ffffff; background: #1d596b; border-radius: 50%; }
 .op-brand-mark svg { width: 15px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.7; }
-.op-brand strong { color: #254b5e; font-size: 10.5px; letter-spacing: 0.11em; text-transform: uppercase; }
+.op-brand strong { color: #254b5e; font-size: 12.5px; letter-spacing: 0.11em; text-transform: uppercase; }
 .op-meta { display: grid; gap: 2px; text-align: right; }
-.op-meta span { color: #829096; font-size: 8.5px; }
-.op-meta strong { color: #52666f; font-size: 9px; }
+.op-meta span { color: #6e7e84; font-size: 11px; }
+.op-meta strong { color: #52666f; font-size: 12px; }
 .op-hero { padding: 27px 0 24px; }
-.op-eyebrow { margin: 0 0 7px; color: #ad7922; font-size: 9px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; }
+.op-eyebrow { margin: 0 0 7px; color: #9a6a1a; font-size: 11px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; }
 .onepage h1 { max-width: 610px; color: #12364a; font-family: 'Newsreader', serif; font-size: 34px; font-weight: 600; letter-spacing: -0.018em; line-height: 1.03; }
-.op-lede { max-width: 650px; margin-top: 10px; color: #64737b; font-size: 11px; line-height: 1.5; }
+.op-lede { max-width: 660px; margin-top: 10px; color: #55646c; font-size: 13.5px; line-height: 1.5; }
 .op-lede strong { color: #304d5b; }
 .op-comparison { padding: 22px 24px 18px; background: #ffffff; border: 1px solid rgb(244, 223, 177); }
 .op-section-heading { align-items: flex-end; }
 .op-section-heading h2, .op-discussion h2 { color: #173b4e; font-family: 'Newsreader', serif; font-size: 22px; font-weight: 600; line-height: 1; }
-.op-maximum { color: #7c898e; font-size: 8.5px; }
+.op-maximum { color: #6c797e; font-size: 11px; }
 .op-chart { margin-top: 17px; }
-.op-bar-row { display: grid; grid-template-columns: 24px 138px 1fr 38px; gap: 10px; align-items: center; min-height: 34px; }
-.op-rank { display: grid; width: 18px; height: 18px; place-items: center; color: #486776; background: #dce7eb; border-radius: 50%; font-size: 8.5px; font-weight: 700; }
+.op-bar-row { display: grid; grid-template-columns: 28px 152px 1fr 46px; gap: 10px; align-items: center; min-height: 34px; }
+.op-rank { display: grid; width: 23px; height: 23px; place-items: center; color: #486776; background: #dce7eb; border-radius: 50%; font-size: 11px; font-weight: 700; }
 .op-rank-1 { color: #ffffff; background: #276e8d; }
-.op-bar-name { color: #314b59; font-size: 10px; font-weight: 600; }
+.op-bar-name { color: #314b59; font-size: 12.5px; font-weight: 600; }
 .op-bar-track { height: 13px; overflow: hidden; background: #e1e6e4; border-radius: 2px; }
 .op-bar-stack { display: flex; height: 100%; }
 .op-bar-segment + .op-bar-segment { border-left: 1px solid #ffffff; }
 .op-data { background: #1f5fa8; }
 .op-process { background: #c18a19; }
 .op-support { background: #8c2857; }
-.op-bar-score { color: #244352; font-family: 'Newsreader', serif; font-size: 15px; font-weight: 600; text-align: right; }
-.op-axis { display: flex; justify-content: space-between; margin: 2px 48px 0 182px; color: #899498; font-size: 7.5px; }
-.op-legend { display: flex; gap: 18px; margin: 12px 0 0 172px; color: #63727a; font-size: 8px; }
+.op-bar-score { color: #244352; font-family: 'Newsreader', serif; font-size: 18px; font-weight: 600; text-align: right; }
+.op-axis { display: flex; justify-content: space-between; margin: 2px 56px 0 200px; color: #76838a; font-size: 10.5px; }
+.op-legend { display: flex; gap: 20px; margin: 12px 0 0 190px; color: #55646c; font-size: 11px; }
 .op-legend span { display: inline-flex; gap: 5px; align-items: center; }
-.op-legend i { width: 8px; height: 8px; border-radius: 1px; }
+.op-legend i { width: 10px; height: 10px; border-radius: 2px; }
 .op-signals { margin-top: 24px; }
-.op-signals-heading > p { color: #7d898e; font-size: 8.5px; }
+.op-signals-heading > p { color: #6c797e; font-size: 11px; }
 .op-signal-table { margin-top: 12px; border-top: 1px solid #cdd7d9; }
 .op-signal-head, .op-signal-row { display: grid; grid-template-columns: 1.05fr 1.2fr 1.2fr; }
-.op-signal-head { min-height: 29px; color: #7c898f; font-size: 8px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+.op-signal-head { min-height: 31px; color: #6c797f; font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
 .op-signal-head span, .op-signal-row > div { padding: 6px 13px; }
 .op-signal-head span:first-child, .op-signal-row > div:first-child { padding-left: 4px; }
 .op-signal-row { min-height: 61px; border-top: 1px solid #e0e5e5; }
 .op-signal-row > div + div { border-left: 1px solid #e3e7e7; }
 .op-policy-cell { display: flex; gap: 9px; align-items: center; }
-.op-policy-cell strong { color: #314d5b; font-size: 9.5px; }
+.op-policy-cell strong { color: #314d5b; font-size: 12.5px; }
 .op-signal-list { display: flex; gap: 8px; align-items: center; }
-.op-signal-list > div { display: grid; gap: 4px; color: #53656e; font-size: 8.5px; }
+.op-signal-list > div { display: grid; gap: 4px; color: #44565f; font-size: 11.5px; }
 .op-signal-icon { display: grid; width: 19px; height: 19px; flex: 0 0 auto; place-items: center; border-radius: 50%; }
 .op-signal-icon svg { width: 11px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.8; }
 .op-signal-icon.op-positive { color: #3d7968; background: #e7f1ed; }
@@ -998,12 +1003,12 @@ ONEPAGE_CSS <- "
 .op-discussion-intro { display: flex; gap: 12px; align-items: center; }
 .op-discussion-number { display: grid; width: 36px; height: 36px; flex: 0 0 auto; place-items: center; color: #ffffff; background: #b98327; border-radius: 50%; font-family: 'Newsreader', serif; font-size: 19px; }
 .op-discussion h2 { font-size: 18px; }
-.op-discussion ol { display: grid; gap: 7px; margin: 0; padding-left: 19px; color: #565e60; font-size: 8.5px; line-height: 1.35; }
+.op-discussion ol { display: grid; gap: 7px; margin: 0; padding-left: 19px; color: #474f51; font-size: 11.5px; line-height: 1.35; }
 .op-discussion li::marker { color: #9d711f; font-weight: 700; }
 .op-footer { gap: 35px; align-items: flex-end; margin-top: 23px; padding-top: 13px; color: #7a878c; border-top: 1px solid #d7dede; }
-.op-footer p { max-width: 630px; font-size: 8px; line-height: 1.45; }
+.op-footer p { max-width: 640px; font-size: 10px; line-height: 1.45; }
 .op-footer strong { color: #556a74; }
-.op-footer > span { flex: 0 0 auto; font-size: 7.5px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; }
+.op-footer > span { flex: 0 0 auto; font-size: 9.5px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; }
 
 /* Printing: a named page so only this sheet is full-bleed letter size */
 @page onepage { size: letter portrait; margin: 0; }
@@ -1011,7 +1016,95 @@ ONEPAGE_CSS <- "
   .op-sheet { width: 100%; min-height: 0; padding: 0.1in 0.2in; box-shadow: none; }
   @supports (page: onepage) {
     .op-sheet { width: 8.5in; min-height: 11in; padding: 0.42in 0.52in 0.3in; }
+    .op-hero { padding: 20px 0 16px; }
+    .op-signals, .op-discussion { margin-top: 16px; }
+    .op-footer { margin-top: 16px; }
   }
+}
+"
+
+SG_CSS <- "
+/* ---- Scoring page dot plot (Figma layout): everything starts with sg- ---- */
+.sg-root { --sg-line: #dfe5ec; color: #12253f; margin-top: 4px; }
+.sg-root *, .sg-root *::before, .sg-root *::after { box-sizing: border-box; }
+.sg-kicker { display: block; margin-bottom: 5px; color: #3971b6; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.13em; text-transform: uppercase; }
+.sg-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin-bottom: 14px; padding: 6px; border: 1px solid var(--sg-line); border-radius: 14px; background: rgba(255, 255, 255, 0.76); }
+.sg-tab { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 11px; padding: 12px 14px; border: 0; border-radius: 10px; color: #66788f; text-align: left; background: transparent; }
+.sg-tab:hover:not(.locked) { background: #f4f7fa; }
+.sg-tab.active { color: #14365f; background: #e9f1fb; box-shadow: inset 0 0 0 1px #d7e5f5; }
+.sg-tab.locked { opacity: 0.5; cursor: not-allowed; }
+.sg-tab-num, .sg-tab-check { display: grid; place-items: center; border-radius: 50%; }
+.sg-tab-num { width: 32px; height: 32px; border: 1px solid #cdd8e5; font-size: 0.88rem; font-weight: 700; }
+.sg-tab.active .sg-tab-num { border-color: #2e70ba; color: #fff; background: #2e70ba; }
+.sg-tab strong, .sg-tab small { display: block; }
+.sg-tab strong { font-size: 0.98rem; }
+.sg-tab small { margin-top: 2px; color: #7d8da0; font-size: 0.8rem; }
+.sg-tab-check { display: none; width: 23px; height: 23px; color: #fff; font-size: 0.82rem; background: #4c9a87; }
+.sg-tab.done .sg-tab-check { display: grid; }
+.sg-key { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 20px; margin-bottom: 14px; padding: 13px 18px; border: 1px solid var(--sg-line); border-radius: 14px; background: #fff; box-shadow: 0 8px 22px rgba(29, 52, 80, 0.05); }
+.sg-key-title .sg-kicker { margin-bottom: 3px; }
+.sg-key-title p { margin: 0; color: #7d8da0; font-size: 0.8rem; }
+.sg-key-list { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.sg-key-item { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.sg-key-item strong { font-size: 0.88rem; }
+.sg-mono { display: grid; width: 34px; height: 34px; place-items: center; border: 2px solid #000; border-radius: 50%; color: #000; background: #d9dde3; font-size: 0.72rem; font-weight: 700; }
+.sg-panel { padding: 24px; border: 1px solid var(--sg-line); border-radius: 16px; background: #fff; box-shadow: 0 10px 28px rgba(29, 52, 80, 0.06); }
+.sg-panel[hidden] { display: none; }
+.sg-panel-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; padding-bottom: 18px; border-bottom: 1px solid #e3e8ee; }
+.sg-panel-head h2 { margin: 4px 0 3px; color: #163454; font-size: 1.7rem; letter-spacing: -0.03em; }
+.sg-panel-head p { margin: 0; color: #6b7b8f; font-size: 0.92rem; }
+.sg-scale-key { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px 14px; color: #657588; font-size: 0.8rem; }
+.sg-scale-key span { display: inline-flex; align-items: center; gap: 4px; }
+.sg-key-dot { width: 10px; height: 10px; border-radius: 50%; }
+.sg-bg-unrated { background: #fff; border: 1px dashed #aeb9c5; }
+.sg-bg-0 { background: #aeb9c5; }
+.sg-bg-1 { background: #78a2d4; }
+.sg-bg-2 { background: #3d7dc5; }
+.sg-bg-3 { background: #12589d; }
+.sg-card-list { display: flex; flex-direction: column; gap: 13px; margin-top: 18px; }
+.sg-card { display: grid; grid-template-columns: minmax(200px, 0.6fr) minmax(440px, 1.8fr); overflow: hidden; border: 1px solid var(--sg-line); border-left: 4px solid #c9d3df; border-radius: 12px; background: #fff; }
+.sg-card-info { display: flex; flex-direction: column; justify-content: space-between; padding: 16px 17px; border-right: 1px solid var(--sg-line); }
+.sg-card-title { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.sg-card-title h3 { margin: 0; color: #263d58; font-size: 1.02rem; font-weight: 600; line-height: 1.35; }
+.sg-weight { flex: 0 0 auto; padding: 5px 9px; border-radius: 6px; color: #88641c; font-size: 0.76rem; font-weight: 700; background: #fff3d3; }
+.sg-instruction { margin: 10px 0 0; color: #738294; font-size: 0.8rem; }
+.sg-plot { display: grid; min-width: 0; grid-template-columns: repeat(5, minmax(86px, 1fr)); padding: 0 8px; }
+.sg-stop { position: relative; display: flex; min-width: 0; flex-direction: column; align-items: center; padding: 10px 4px 8px; border-radius: 8px; cursor: pointer; }
+.sg-stop:hover, .sg-stop.drag-over { background: #edf5fd; }
+.sg-stop-unrated { margin: 6px 4px; border: 1px dashed #c9d3df; background: #fafbfc; --zone: #c9d3df; }
+.sg-stop-label { color: #5f6f84; font-size: 0.82rem; font-weight: 600; text-align: center; }
+.sg-stop-label b { margin-left: 3px; color: #8493a5; font-size: 0.72rem; }
+.sg-stop-track { position: relative; width: 100%; height: 22px; }
+.sg-stop-track::before { content: ''; position: absolute; top: 10px; left: 0; right: 0; height: 2px; background: #d7e0e9; }
+.sg-score-0 .sg-stop-track::before { left: 50%; }
+.sg-score-3 .sg-stop-track::before { right: 50%; }
+.sg-stop-unrated .sg-stop-track::before { display: none; }
+.sg-stop-track::after { content: ''; position: absolute; top: 5px; left: 50%; width: 12px; height: 12px; margin-left: -6px; border: 3px solid #fff; border-radius: 50%; background: var(--zone, #aeb9c5); box-shadow: 0 0 0 1px var(--zone, #aeb9c5); }
+.sg-stop-unrated .sg-stop-track::after { background: #fff; }
+.sg-score-0 { --zone: #aeb9c5; }
+.sg-score-1 { --zone: #78a2d4; }
+.sg-score-2 { --zone: #3d7dc5; }
+.sg-score-3 { --zone: #12589d; }
+.sg-stop-dots { display: flex; width: 100%; min-height: 68px; flex-wrap: wrap; align-content: flex-start; justify-content: center; gap: 4px; }
+.sg-dot { cursor: grab; border-radius: 99px; outline: none; }
+.sg-dot-full, .sg-dot-short { display: inline-grid; height: 31px; place-items: center; border: 2px solid #000; color: #000; background: #d9dde3; font-size: 0.8rem; font-weight: 700; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2); transition: transform 140ms ease, box-shadow 140ms ease; }
+.sg-dot-full { min-width: 48px; padding: 0 10px; border-radius: 99px; white-space: nowrap; }
+.sg-dot-short { display: none; width: 31px; border-radius: 50%; }
+.sg-dot:hover .sg-dot-full, .sg-dot:hover .sg-dot-short { transform: translateY(-2px) scale(1.06); }
+.sg-dot.selected .sg-dot-full, .sg-dot.selected .sg-dot-short { background: #c5cad2; box-shadow: 0 0 0 3px #FFB81C, 0 2px 6px rgba(0, 0, 0, 0.25); }
+.sg-dot:focus-visible .sg-dot-full, .sg-dot:focus-visible .sg-dot-short { outline: 3px solid #FFB81C; outline-offset: 2px; }
+.sg-dot.dragging { opacity: 0.35; }
+.sg-foot { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; margin-top: 22px; }
+.sg-foot > span { color: #738294; font-size: 0.86rem; }
+.sg-foot .btn { font-size: 0.92rem; font-weight: 600; }
+.sg-foot .sg-next { justify-self: end; }
+.sg-foot .sg-next.ready { animation: start-glow 2.4s ease-in-out infinite; }
+@media (max-width: 1000px) {
+  .sg-card { grid-template-columns: 1fr; }
+  .sg-card-info { border-right: 0; border-bottom: 1px solid var(--sg-line); }
+  .sg-tabs { grid-auto-flow: row; }
+  .sg-panel-head { display: block; }
+  .sg-scale-key { justify-content: flex-start; margin-top: 12px; }
 }
 "
 
@@ -1039,6 +1132,7 @@ ui <- page_fillable(
                             "family=Newsreader:opsz,wght@6..72,600&display=swap")),
     tags$style(HTML(DST_PRINT_CSS)),
     tags$style(HTML(ONEPAGE_CSS)),
+    tags$style(HTML(SG_CSS)),
     tags$script(HTML("
       // Scoring page: show the criteria one group at a time (Data and evidence,
       // Logistical/process, ...). A group appears once every row in the groups above
@@ -1089,54 +1183,33 @@ ui <- page_fillable(
       }, true);
       document.addEventListener('keydown', function(e) { if (e.key === 'Escape') window.dstCheerHide(); });
       window.DSTReveal = function() {
-        var els = document.querySelectorAll('.score-grid-scroll [data-group]');
-        if (!els.length) return;
-        var groups = {};
-        els.forEach(function(el) {
-          var g = el.getAttribute('data-group');
-          (groups[g] = groups[g] || []).push(el);
-        });
-        var keys = Object.keys(groups).map(Number).sort(function(a, b) { return a - b; });
-        var prevDone = true, counting = true, doneCount = 0, foundCurrent = false;
-        keys.forEach(function(g) {
-          var members = groups[g];
-          if (prevDone) members.forEach(function(el) { el.setAttribute('data-revealed', '1'); });
-          var done = true;
-          members.forEach(function(el) {
-            if (el.querySelector('.col-unrated .pol-chip')) done = false;
-          });
+        var panels = document.querySelectorAll('.sg-panel');
+        var tabs = document.querySelectorAll('.sg-tab');
+        if (!panels.length) return;
+        var prevDone = true, counting = true, doneCount = 0;
+        panels.forEach(function(panel, k) {
+          var done = !panel.querySelector('.sg-stop-unrated .sg-dot');
+          var unlocked = prevDone;
+          tabs[k].classList.toggle('done', done);
+          tabs[k].classList.toggle('locked', !unlocked);
+          tabs[k].setAttribute('aria-disabled', unlocked ? 'false' : 'true');
+          var next = panel.querySelector('.sg-next');
+          if (next) { next.disabled = !done; next.classList.toggle('ready', done); }
           if (!done) prevDone = false;
           if (done && counting) doneCount++; else counting = false;
-          // Finished groups fade into the background; the first unfinished one is the current group.
-          var isCurrent = (!done && !foundCurrent);
-          if (isCurrent) foundCurrent = true;
-          members.forEach(function(el) {
-            el.classList.toggle('group-done', done);
-            el.classList.toggle('group-current', isCurrent);
-          });
         });
-        var all = true;
-        els.forEach(function(el) { if (el.getAttribute('data-revealed') !== '1') all = false; });
-        var hint = document.querySelector('.score-reveal-hint');
-        if (hint) hint.style.display = all ? 'none' : '';
         // Cheer when another group has just been finished (not on the first draw).
         if (window.DSTDoneCount !== undefined && doneCount > window.DSTDoneCount && doneCount > 0) {
-          var name = '';
-          document.querySelectorAll('.score-group-label').forEach(function(l) {
-            if (l.getAttribute('data-group') === String(keys[doneCount - 1])) name = l.textContent;
-          });
-          var left = keys.length - doneCount;
+          var name = tabs[doneCount - 1].querySelector('strong').textContent;
+          var left = panels.length - doneCount;
           window.dstCheer(left === 0
             ? 'All groups rated. Great work, you are ready for the ranking!'
             : 'Nice work! ' + name + ' is done. ' + left + (left === 1 ? ' group' : ' groups') + ' to go.');
-        }
-        // Bring the next group into view after one is finished.
-        if (window.DSTDoneCount !== undefined && doneCount > window.DSTDoneCount && doneCount < keys.length) {
-          document.querySelectorAll('.score-group-label').forEach(function(l) {
-            if (l.getAttribute('data-group') === String(keys[doneCount])) {
-              setTimeout(function() { l.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 150);
-            }
-          });
+          // Then move on to the next group, if the person is still looking at the one they just finished.
+          if (left > 0 && window.DSTActive === doneCount - 1) {
+            var target = doneCount;
+            setTimeout(function() { if (window.DSTActive === target - 1) window.DSTShowGroup(target); }, 1600);
+          }
         }
         window.DSTDoneCount = doneCount;
       };
@@ -1154,90 +1227,136 @@ ui <- page_fillable(
       });
     ")),
     tags$script(HTML("
-      // DST scale script: policy markers on the Scoring scale. Drag a marker to a
-      // stop (it snaps to the stop under the pointer), or focus it and press the
-      // left/right arrow keys. Each move reports the rating to the server:
-      // '' = Not rated, otherwise '0'..'3' for None..High.
+      // Scoring page dot plot. Move a policy dot by dragging it onto a stop, or select
+      // it and click a stop, or use the left/right arrow keys. Each move reports the
+      // rating to the server: '' = Not rated, otherwise '0'..'3' for None..High.
       (function() {
         var LABELS = ['Not rated', 'None', 'Low', 'Medium', 'High'];
-        var drag = null;
+        var selected = null, dragging = null;
         
-        function report(chip, pos) {
+        function cardOf(el) { return el ? el.closest('.sg-card') : null; }
+        function setInstruction(card, text) {
+          var p = card ? card.querySelector('.sg-instruction') : null;
+          if (p) p.textContent = text || p.getAttribute('data-default');
+        }
+        function select(dot) {
+          if (selected) { selected.classList.remove('selected'); setInstruction(cardOf(selected)); }
+          selected = dot;
+          if (dot) {
+            dot.classList.add('selected');
+            setInstruction(cardOf(dot), 'Choose a score for ' + dot.getAttribute('data-name'));
+          }
+        }
+        function report(dot, pos) {
           if (window.Shiny && Shiny.setInputValue) {
-            Shiny.setInputValue(chip.getAttribute('data-input'), pos === 0 ? '' : String(pos - 1));
+            Shiny.setInputValue(dot.getAttribute('data-input'), pos === 0 ? '' : String(pos - 1));
           }
         }
-        function placeChip(chip, col, send) {
-          var pos = parseInt(col.getAttribute('data-pos'), 10);
-          col.appendChild(chip);
-          var kids = Array.prototype.slice.call(col.querySelectorAll('.pol-chip'));
+        function place(dot, stop, send) {
+          var holder = stop.querySelector('.sg-stop-dots');
+          holder.appendChild(dot);
+          var kids = Array.prototype.slice.call(holder.querySelectorAll('.sg-dot'));
           kids.sort(function(a, b) { return (+a.getAttribute('data-order')) - (+b.getAttribute('data-order')); });
-          kids.forEach(function(k) { col.appendChild(k); });
-          chip.setAttribute('data-pos', pos);
-          chip.setAttribute('aria-valuenow', pos);
-          chip.setAttribute('aria-valuetext', chip.textContent + ': ' + LABELS[pos]);
-          if (send) report(chip, pos);
+          kids.forEach(function(k) { holder.appendChild(k); });
+          var pos = parseInt(stop.getAttribute('data-pos'), 10);
+          dot.setAttribute('data-pos', pos);
+          dot.setAttribute('aria-label', dot.getAttribute('data-name') + ': ' + LABELS[pos] + '. Use the left and right arrow keys to change the score.');
+          if (send) report(dot, pos);
         }
-        function colAt(scale, x) {
-          var cols = scale.querySelectorAll('.scale-col');
-          if (x <= cols[0].getBoundingClientRect().left) return cols[0];
-          for (var i = 0; i < cols.length; i++) {
-            var r = cols[i].getBoundingClientRect();
-            if (x >= r.left && x <= r.right) return cols[i];
-          }
-          return cols[cols.length - 1];
-        }
-        function showTarget(scale, col) {
-          scale.querySelectorAll('.scale-col').forEach(function(c) { c.classList.toggle('drop-target', c === col); });
-        }
+        function sameRow(stop, dot) { return stop && dot && stop.getAttribute('data-criterion') === dot.getAttribute('data-criterion'); }
         
-        document.addEventListener('pointerdown', function(e) {
-          var chip = e.target.closest ? e.target.closest('.pol-chip') : null;
-          if (!chip) return;
-          drag = { chip: chip, scale: chip.closest('.pol-scale'), x0: e.clientX, y0: e.clientY };
-          chip.setPointerCapture(e.pointerId);
-          chip.classList.add('dragging');
+        // --- group tabs ---
+        window.DSTShowGroup = function(i) {
+          var panels = document.querySelectorAll('.sg-panel');
+          var tabs = document.querySelectorAll('.sg-tab');
+          if (!panels.length) return;
+          i = Math.max(0, Math.min(panels.length - 1, i));
+          panels.forEach(function(p, k) { p.hidden = (k !== i); });
+          tabs.forEach(function(t, k) { t.classList.toggle('active', k === i); });
+          window.DSTActive = i;
+          select(null);
+        };
+        
+        // --- dragging with the mouse ---
+        document.addEventListener('dragstart', function(e) {
+          var dot = e.target.closest ? e.target.closest('.sg-dot') : null;
+          if (!dot) return;
+          dragging = dot;
+          dot.classList.add('dragging');
+          e.dataTransfer.effectAllowed = 'move';
+          try { e.dataTransfer.setData('text/plain', dot.getAttribute('data-input')); } catch (err) {}
+        });
+        document.addEventListener('dragend', function() {
+          if (dragging) dragging.classList.remove('dragging');
+          dragging = null;
+          document.querySelectorAll('.sg-stop.drag-over').forEach(function(s) { s.classList.remove('drag-over'); });
+        });
+        document.addEventListener('dragover', function(e) {
+          var stop = e.target.closest ? e.target.closest('.sg-stop') : null;
+          if (!sameRow(stop, dragging)) return;
           e.preventDefault();
+          e.dataTransfer.dropEffect = 'move';
+          stop.classList.add('drag-over');
         });
-        document.addEventListener('pointermove', function(e) {
-          if (!drag) return;
-          drag.chip.style.transform = 'translate(' + (e.clientX - drag.x0) + 'px,' + (e.clientY - drag.y0) + 'px)';
-          showTarget(drag.scale, colAt(drag.scale, e.clientX));
+        document.addEventListener('dragleave', function(e) {
+          var stop = e.target.closest ? e.target.closest('.sg-stop') : null;
+          if (stop) stop.classList.remove('drag-over');
         });
-        function endDrag(e, drop) {
-          if (!drag) return;
-          var chip = drag.chip, scale = drag.scale;
-          var col = colAt(scale, e.clientX);
-          chip.style.transform = '';
-          chip.classList.remove('dragging');
-          showTarget(scale, null);
-          drag = null;
-          if (drop) placeChip(chip, col, true);
-        }
-        document.addEventListener('pointerup', function(e) { endDrag(e, true); });
-        document.addEventListener('pointercancel', function(e) { endDrag(e, false); });
+        document.addEventListener('drop', function(e) {
+          var stop = e.target.closest ? e.target.closest('.sg-stop') : null;
+          if (!sameRow(stop, dragging)) return;
+          e.preventDefault();
+          stop.classList.remove('drag-over');
+          var dot = dragging;
+          select(null);
+          place(dot, stop, true);
+        });
         
+        // --- clicking: select a dot then a stop; tabs; previous / next group ---
+        document.addEventListener('click', function(e) {
+          var t = e.target.closest ? e.target : null;
+          if (!t) return;
+          var dot = t.closest('.sg-dot');
+          if (dot) { select(selected === dot ? null : dot); return; }
+          var stop = t.closest('.sg-stop');
+          if (stop && selected && sameRow(stop, selected)) {
+            var d = selected;
+            select(null);
+            place(d, stop, true);
+            return;
+          }
+          var tab = t.closest('.sg-tab');
+          if (tab) {
+            if (!tab.classList.contains('locked')) window.DSTShowGroup(parseInt(tab.getAttribute('data-group'), 10) - 1);
+            return;
+          }
+          var nx = t.closest('.sg-next');
+          if (nx && !nx.disabled) { window.DSTShowGroup((window.DSTActive || 0) + 1); return; }
+          var pv = t.closest('.sg-prev');
+          if (pv) { window.DSTShowGroup((window.DSTActive || 0) - 1); }
+        });
+        
+        // --- keyboard: arrows move a focused dot, Enter or Space selects it ---
         document.addEventListener('keydown', function(e) {
-          var chip = e.target.closest ? e.target.closest('.pol-chip') : null;
-          if (!chip) return;
-          var pos = parseInt(chip.getAttribute('data-pos'), 10);
+          var dot = e.target.closest ? e.target.closest('.sg-dot') : null;
+          if (!dot) return;
+          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(selected === dot ? null : dot); return; }
+          var pos = parseInt(dot.getAttribute('data-pos'), 10);
           var next = pos;
           if (e.key === 'ArrowRight') next = Math.min(4, pos + 1);
           else if (e.key === 'ArrowLeft') next = Math.max(0, pos - 1);
-          else if (e.key === 'Home') next = 0;
-          else if (e.key === 'End') next = 4;
           else return;
           e.preventDefault();
           if (next === pos) return;
-          var cols = chip.closest('.pol-scale').querySelectorAll('.scale-col');
-          placeChip(chip, cols[next], true);
-          chip.focus();
+          var stops = dot.closest('.sg-card').querySelectorAll('.sg-stop');
+          place(dot, stops[next], true);
+          dot.focus();
         });
         
-        // After the Scoring grid is drawn, tell the server where every marker starts.
+        // After the Scoring page is drawn, tell the server where every dot starts.
         window.DSTChipInit = function() {
-          document.querySelectorAll('.pol-chip').forEach(function(chip) {
-            report(chip, parseInt(chip.getAttribute('data-pos'), 10));
+          document.querySelectorAll('.sg-dot').forEach(function(d) {
+            report(d, parseInt(d.getAttribute('data-pos'), 10));
           });
         };
       })();
@@ -1670,7 +1789,7 @@ server <- function(input, output, session) {
     names(weights) <- ids
     
     # Group the criteria the same way the Criteria and Weights pages do (Data and
-    # evidence, Logistical/process, ...), keeping each group's rows in weight order.
+    # evidence, Logistical/process, ...), keeping each group's cards in weight order.
     cat_of <- criteria$category[match(ids, criteria$id)]
     groups <- lapply(unique(criteria$category), function(cat) {
       g <- ids[cat_of == cat]
@@ -1678,12 +1797,8 @@ server <- function(input, output, session) {
     })
     names(groups) <- unique(criteria$category)
     groups <- groups[lengths(groups) > 0]
+    n_groups <- length(groups)
     
-    header <- fluidRow(class = "weight-row score-header-row",
-                       column(3, div(class = "cat-label", "Criterion")),
-                       column(1, div(class = "cat-label", "Weight")),
-                       column(8, div(class = "pol-scale-header", lapply(SCALE_LABELS, function(l) div(l))))
-    )
     up_scores <- uploaded_scores()
     pols <- included_policies()
     
@@ -1696,48 +1811,52 @@ server <- function(input, output, session) {
       if (!is.null(override)) override else ""
     }
     
-    # Groups are revealed one at a time: show every finished group plus the first
-    # unfinished one. (After this, a small script in the page head reveals the
-    # next group as soon as every row in the current one has a rating for every
-    # policy.)
     group_done <- vapply(groups, function(g) {
       all(vapply(g, function(cid) all(vapply(pols, function(pid) cell_val(cid, pid) != "", logical(1))), logical(1)))
     }, logical(1))
     first_open <- which(!group_done)[1]
-    n_show <- if (is.na(first_open)) length(groups) else first_open
+    active_i <- if (is.na(first_open)) 1L else first_open   # the group shown first
     
-    grid_rows <- lapply(seq_along(groups), function(gi) {
+    tabs <- div(class = "sg-tabs", lapply(seq_len(n_groups), function(gi) {
+      cat_name <- names(groups)[gi]
+      locked <- gi > 1 && !all(group_done[seq_len(gi - 1)])
+      n_crit <- length(groups[[gi]])
+      tags$button(type = "button",
+                  class = paste("sg-tab", if (gi == active_i) "active", if (group_done[[gi]]) "done", if (locked) "locked"),
+                  `data-group` = gi, `aria-disabled` = if (locked) "true" else "false",
+                  span(class = "sg-tab-num", gi),
+                  span(strong(cat_name), tags$small(sprintf("%d criteri%s", n_crit, if (n_crit == 1) "on" else "a"))),
+                  span(class = "sg-tab-check", HTML("&#10003;")))
+    }))
+    
+    panels <- lapply(seq_len(n_groups), function(gi) {
       cat_name <- names(groups)[gi]
       accent <- category_colors[[cat_name]]
-      shown <- if (gi <= n_show) "1"
-      grp_class <- paste(c(if (isTRUE(group_done[[gi]])) "group-done",
-                           if (identical(gi, first_open)) "group-current"), collapse = " ")
-      group_rows <- lapply(groups[[gi]], function(cid) {
-        vals <- vapply(pols, function(pid) cell_val(cid, pid), character(1))
-        fluidRow(class = paste("weight-row score-row accent-line", grp_class),
-                 `data-group` = gi, `data-revealed` = shown,
-                 style = sprintf("border-left-color:%s;", accent),
-                 column(3, div(style = "display:flex; align-items:center; gap:8px;",
-                               criteria$name[criteria$id == cid])),
-                 column(1, span(style = "font-family:monospace;color:var(--ink-soft);", weights[[cid]])),
-                 column(8, div(class = "pol-lanes",
-                               # one lane per policy: a marker always stays in its own lane,
-                               # so the row never changes height when markers move
-                               lapply(pols, function(pid) score_scale(cid, pid, vals[pid]))))
-        )
-      })
-      tagList(
-        div(class = paste("cat-label score-group-label", grp_class), style = sprintf("color:%s;", accent),
-            `data-group` = gi, `data-revealed` = shown, cat_name),
-        group_rows)
+      tags$section(
+        class = "sg-panel", `data-group` = gi, hidden = if (gi != active_i) NA,
+        div(class = "sg-panel-head",
+            div(span(class = "sg-kicker", sprintf("Group %d of %d", gi, n_groups)),
+                h2(cat_name), p(SG_GROUP_TEXT[[cat_name]])),
+            div(class = "sg-scale-key",
+                span(tags$i(class = "sg-key-dot sg-bg-unrated"), "Not rated"),
+                lapply(0:3, function(sc) span(tags$i(class = sprintf("sg-key-dot sg-bg-%d", sc)),
+                                              sprintf("%d \u00b7 %s", sc, SG_STOPS[sc + 2]))))),
+        div(class = "sg-card-list", lapply(groups[[gi]], function(cid) {
+          vals <- vapply(pols, function(pid) cell_val(cid, pid), character(1))
+          sg_card(cid, pols, vals, weights[[cid]], accent)
+        })),
+        div(class = "sg-foot",
+            if (gi > 1) tags$button(type = "button", class = "btn btn-link sg-prev", "Previous group") else div(),
+            span(sprintf("Group %d of %d", gi, n_groups)),
+            if (gi < n_groups) tags$button(type = "button", class = "btn btn-primary sg-next",
+                                           disabled = if (!group_done[[gi]]) NA, "Next group") else div())
+      )
     })
-    div(class = "score-grid-scroll",
-        div(class = "score-grid-sticky-head", header),
-        div(class = "dst-hint", "Drag each policy to the rating you want to give it, or select it and use the left and right arrow keys. Policies start at Not rated."),
-        div(class = "dst-hint score-reveal-hint", style = if (n_show >= length(groups)) "display:none;",
-            "Finish every rating in this group to reveal the next group of criteria."),
-        tagList(grid_rows),
-        tags$script(HTML("window.DSTDoneCount = undefined; setTimeout(function() { if (window.DSTChipInit) window.DSTChipInit(); if (window.DSTReveal) window.DSTReveal(); }, 60);")))
+    
+    div(class = "sg-root", tabs, panels,
+        tags$script(HTML(sprintf(
+          "window.DSTDoneCount = undefined; setTimeout(function() { if (window.DSTShowGroup) window.DSTShowGroup(%d); if (window.DSTChipInit) window.DSTChipInit(); if (window.DSTReveal) window.DSTReveal(); }, 60);",
+          active_i - 1L))))
   })
   
   # One-page summary (see op_summary above). It sits in a hidden container on the
