@@ -257,6 +257,172 @@ score_scale <- function(cid, pols, vals) {
       }))
 }
 
+# ---- One-page summary -------------------------------------------------------
+# A printable one-page version of the results, laid out like the Figma design.
+# It is opened from the Ranking page ("One-page summary" button) in the same
+# preview / print window as the full report. Every class name starts with op- so
+# its styles (ONEPAGE_CSS, further down) can't clash with the rest of the app.
+OP_SHORT <- c(
+  data_gap = "State data show a gap", other_states = "Other states have enacted it",
+  evidence = "Evidence it works", priority_pop = "Serves priority populations",
+  industry_pushback = "Industry pushback", preemption = "Local action preempted",
+  budget = "Net budgetary impact", public_support = "Public support",
+  branch_support = "Our branch's support", legislature_support = "Legislature's support",
+  partners_aligned = "Partners aligned"
+)
+OP_CATEGORY_CLASS <- c("Data and evidence" = "op-data", "Logistical/process" = "op-process",
+                       "Expected policy support" = "op-support")
+OP_CATEGORY_LABEL <- c("Data and evidence" = "Data & evidence", "Logistical/process" = "Logistical & process",
+                       "Expected policy support" = "Expected policy support")
+
+op_icon <- function(kind) {
+  switch(kind,
+         report = HTML('<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V9M10 19V4M16 19v-7M22 19V2"></path><path d="M2 19h22"></path></svg>'),
+         check  = HTML('<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m4 10 4 4 8-9"></path></svg>'),
+         alert  = HTML('<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3 2.7 16h14.6L10 3Z"></path><path d="M10 7.5v4M10 14h.01"></path></svg>'))
+}
+op_rank_badge <- function(rank) tags$span(class = paste("op-rank", if (rank == 1) "op-rank-1"), rank)
+op_list <- function(items) tags$div(lapply(items, tags$span))
+op_join <- function(x) if (length(x) < 2) x else paste(paste(x[-length(x)], collapse = ", "), "and", x[length(x)])
+
+# contrib: the results() table; n_criteria: criteria used; left_out: names of
+# policies left out because the state already has them.
+op_summary <- function(contrib, n_criteria, left_out) {
+  totals <- aggregate(weighted_contribution ~ policy_id, contrib, sum)
+  totals$name <- policies$name[match(totals$policy_id, policies$id)]
+  totals <- totals[order(-totals$weighted_contribution), ]
+  totals$rank <- rank(-round(totals$weighted_contribution, 2), ties.method = "min")
+  n <- nrow(totals)
+  score <- totals$weighted_contribution
+  contrib$category <- criteria$category[match(contrib$criterion_id, criteria$id)]
+  
+  # ---- headline and lead-in sentence (all generated from the scores) ----
+  top <- which(totals$rank == 1)
+  gap <- if (n > 1) score[1] - score[2] else NA_real_
+  close_call <- length(top) == 1 && n > 1 && gap <= 0.15
+  headline <- if (n == 1) {
+    sprintf("%s is the only policy being compared.", totals$name[1])
+  } else if (length(top) > 1) {
+    sprintf("%s are tied for first.", op_join(totals$name[top]))
+  } else if (close_call) {
+    sprintf("%s comes out ahead, but it\u2019s a close call.", totals$name[1])
+  } else {
+    sprintf("%s comes out ahead.", totals$name[1])
+  }
+  described <- if (length(top) > 1) top[length(top)] else min(2, n)
+  rest <- if (described < n) seq(described + 1, n) else integer(0)
+  lede_start <- if (n == 1) {
+    list(sprintf("It scored %.2f out of 3 points.", score[1]))
+  } else if (length(top) > 1) {
+    list(sprintf("They each scored %.2f out of 3 points.", score[1]))
+  } else {
+    list(totals$name[2], " is ", if (close_call) "just ", tags$strong(sprintf("%.2f points behind", gap)), ".")
+  }
+  rest_text <- if (length(rest) == 1) {
+    sprintf(" %s trails at %.2f.", totals$name[rest], score[rest])
+  } else if (length(rest) >= 2) {
+    mids <- rest[-length(rest)]
+    last <- rest[length(rest)]
+    sprintf(" %s, while %s trails at %.2f.",
+            paste(sprintf("%s follows at %.2f", totals$name[mids], score[mids]), collapse = ", "),
+            totals$name[last], score[last])
+  } else ""
+  
+  # ---- ranked bars, split into the three groups of criteria ----
+  bar_rows <- lapply(seq_len(n), function(i) {
+    segs <- lapply(names(OP_CATEGORY_CLASS), function(cat) {
+      v <- sum(contrib$weighted_contribution[contrib$policy_id == totals$policy_id[i] & contrib$category == cat])
+      if (v > 0) tags$span(class = paste("op-bar-segment", OP_CATEGORY_CLASS[[cat]]), style = sprintf("flex: %.4f", v))
+    })
+    tags$div(class = "op-bar-row",
+             op_rank_badge(totals$rank[i]),
+             tags$span(class = "op-bar-name", totals$name[i]),
+             tags$div(class = "op-bar-track", `aria-label` = sprintf("%s: %.2f out of 3", totals$name[i], score[i]),
+                      tags$div(class = "op-bar-stack", style = sprintf("width: %.4f%%", score[i] / MAX_POSSIBLE * 100), segs)),
+             tags$strong(class = "op-bar-score", sprintf("%.2f", score[i])))
+  })
+  
+  # ---- strongest / weakest criteria per policy ----
+  signal_rows <- lapply(seq_len(n), function(i) {
+    seg <- contrib[contrib$policy_id == totals$policy_id[i], ]
+    seg$eff <- effective_score(seg$raw_score, seg$is_reverse)
+    strong <- seg[seg$eff >= 2, ]
+    strong <- strong[order(-strong$weighted_contribution), ]
+    weak <- seg[seg$eff <= 1, ]
+    weak <- weak[order(-weak$weight_pct), ]
+    two <- function(df) unname(head(OP_SHORT[df$criterion_id], 2))
+    tags$div(class = "op-signal-row",
+             tags$div(class = "op-policy-cell", op_rank_badge(totals$rank[i]), tags$strong(totals$name[i])),
+             tags$div(class = "op-signal-list",
+                      tags$span(class = "op-signal-icon op-positive", op_icon("check")),
+                      op_list(if (nrow(strong) > 0) two(strong) else "Nothing stands out")),
+             tags$div(class = "op-signal-list",
+                      tags$span(class = "op-signal-icon op-caution", op_icon("alert")),
+                      op_list(if (nrow(weak) > 0) two(weak) else "No clear weak spots")))
+  })
+  
+  crit_note <- if (n_criteria == nrow(criteria)) {
+    sprintf("Based on %d criteria and team-set weights.", n_criteria)
+  } else {
+    sprintf("Based on %d of %d criteria and team-set weights.", n_criteria, nrow(criteria))
+  }
+  left_note <- if (length(left_out) > 0) {
+    sprintf(" Not compared because your state already has %s: %s.",
+            if (length(left_out) == 1) "it" else "them", paste(left_out, collapse = ", "))
+  } else ""
+  today <- sub(" 0", " ", format(Sys.Date(), "%B %d, %Y"))
+  
+  tags$article(
+    class = "onepage op-sheet",
+    tags$header(class = "op-header",
+                tags$div(class = "op-brand", tags$span(class = "op-brand-mark", op_icon("report")),
+                         tags$strong("Tobacco Policy DST")),
+                tags$div(class = "op-meta", tags$span("Decision Analysis"), tags$strong(today))),
+    tags$section(class = "op-hero",
+                 tags$p(class = "op-eyebrow", "At a glance"),
+                 tags$h1(headline),
+                 tags$p(class = "op-lede", lede_start, rest_text)),
+    tags$section(class = "op-comparison", `aria-label` = "How the policies compare",
+                 tags$div(class = "op-section-heading",
+                          tags$div(tags$p(class = "op-eyebrow", "Weighted results"), tags$h2("How the policies compare")),
+                          tags$span(class = "op-maximum", sprintf("Maximum score \u00b7 %.2f", MAX_POSSIBLE))),
+                 tags$div(class = "op-chart", bar_rows,
+                          tags$div(class = "op-axis", tags$span("0"), tags$span("1"), tags$span("2"), tags$span("3"))),
+                 tags$div(class = "op-legend",
+                          lapply(names(OP_CATEGORY_CLASS), function(cat)
+                            tags$span(tags$i(class = OP_CATEGORY_CLASS[[cat]]), OP_CATEGORY_LABEL[[cat]])))),
+    tags$section(class = "op-signals", `aria-label` = "What stands out for each option",
+                 tags$div(class = "op-section-heading op-signals-heading",
+                          tags$div(tags$p(class = "op-eyebrow", "Policy signals"), tags$h2("What stands out for each option")),
+                          tags$p("Highest and lowest contributing criteria")),
+                 tags$div(class = "op-signal-table",
+                          tags$div(class = "op-signal-head", tags$span("Policy"), tags$span("Strongest on"), tags$span("Weakest on")),
+                          signal_rows)),
+    tags$section(class = "op-discussion",
+                 tags$div(class = "op-discussion-intro", tags$span(class = "op-discussion-number", "3"),
+                          tags$div(tags$p(class = "op-eyebrow", "For the meeting"), tags$h2("Questions to discuss"))),
+                 tags$ol(tags$li("Do these rankings match your gut sense? If not, why not?"),
+                         tags$li("Which ratings were estimates rather than grounded in evidence?"),
+                         tags$li("Who else should weigh in before this becomes a recommendation?"))),
+    tags$footer(class = "op-footer",
+                tags$p(tags$strong("How scores were calculated. "), crit_note,
+                       " Ratings run from None to High, producing a score out of 3 points. Lower ratings are better for industry pushback, local preemption, and net budgetary impact.",
+                       left_note),
+                tags$span("Policy comparison \u00b7 01"))
+  )
+}
+
+# The Ranking page has two buttons: the full report and the one-page summary.
+results_buttons <- function() {
+  div(class = "print-actions no-print",
+      tags$button(type = "button", class = "btn btn-outline-secondary btn-sm print-btn",
+                  onclick = "DSTPrint.open('#print-source-results', false)",
+                  bs_icon("printer"), "Preview & print"),
+      tags$button(type = "button", class = "btn btn-outline-secondary btn-sm print-btn",
+                  onclick = "DSTPrint.open('#print-source-onepage', false)",
+                  bs_icon("file-earmark-text"), "One-page summary"))
+}
+
 # ---- Jargon glossary -------------------------------------------------
 # Wraps the first occurrence of a known acronym in a block of text with a
 # dotted-underline <abbr>, so hovering (or tapping, on touch devices that
@@ -500,7 +666,7 @@ step_labels <- c("Introduction", "Example use case", "Policy descriptions", "Cri
 TRANSITION_MSG <- c(
   weights = "Nice job! Next up: deciding how much each criterion matters.",
   scoring = "Great! Only scoring left to go!",
-  results = "Nice job! Now let's see how the policies compare."
+  results = "Well done! Now we can see how the policies compare!"
 )
 
 # "What you'll do next" timeline on the Introduction page. Each entry maps
@@ -566,6 +732,7 @@ window.DSTPrint = (function() {
     bar.appendChild(cbtn);
     var scroll = mk('div', 'pp-scroll');
     var sheet = mk('div', 'pp-sheet');
+    if (clone.querySelector && clone.querySelector('.onepage')) sheet.classList.add('pp-flat');
     var card = mk('div', 'dst-card pp-card');
     card.appendChild(clone);
     sheet.appendChild(card);
@@ -643,6 +810,16 @@ DST_PRINT_CSS <- "
 .col-unrated .pol-chip { outline: 2px dashed #9aa5b5; outline-offset: 1px; }
 .pol-chip.dragging { cursor: grabbing; position: relative; z-index: 50; box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35); }
 .pol-chip:focus-visible { outline: 3px solid #FFB81C; outline-offset: 2px; }
+
+/* Lanes: every policy has its own lane so rows keep a fixed height. Only the top lane draws
+   the track, the notches and the dividers; the lanes below it are invisible. */
+.pol-lanes .pol-scale::before { display: none; }
+.pol-lanes .scale-col { min-height: 28px; padding: 3px 2px; justify-content: center; border-left: 0; }
+.pol-lanes .scale-col::before { display: none; }
+.pol-lanes > .pol-scale:first-child::before { display: block; }
+.pol-lanes > .pol-scale:first-child .scale-col { min-height: 46px; padding-top: 20px; border-left: 1px dashed #d9dee8; }
+.pol-lanes > .pol-scale:first-child .scale-col:first-child { border-left: 0; }
+.pol-lanes > .pol-scale:first-child .scale-col::before { display: block; }
 .print-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0 16px; }
 
 #print-preview {
@@ -664,9 +841,30 @@ DST_PRINT_CSS <- "
   border: 0 !important; box-shadow: none !important; background: transparent !important;
 }
 #print-preview summary { display: none; }
+#print-preview .pp-sheet.pp-flat { padding: 0; max-width: 940px; background: transparent; box-shadow: none; }
 
 .footer-nav .print-actions { margin: 0; justify-content: center; }
 .weights-actions { margin: 4px 0 12px; }
+
+/* Category colour line on the left edge of Weights and Scoring rows. The colour is set per row
+   (border-left-color); the rounded corners make the line curve in slightly at the top and bottom. */
+.accent-line { border-left: 4px solid transparent; border-radius: 8px; padding-left: 10px; }
+
+/* The start button on the Example use case page: bright, friendly, hard to miss */
+.btn.btn-start {
+  display: inline-flex; align-items: center; gap: 10px; padding: 12px 26px;
+  background: #FFB81C; color: #00205B; border: 0; border-radius: 999px;
+  font-size: 17px; font-weight: 700;
+  box-shadow: 0 6px 18px rgba(255, 184, 28, 0.45);
+  transition: transform 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+  animation: start-glow 2.4s ease-in-out infinite;
+}
+.btn.btn-start:hover, .btn.btn-start:focus { background: #FFC83D; color: #00205B; transform: translateY(-2px) scale(1.04); box-shadow: 0 10px 26px rgba(255, 184, 28, 0.7); }
+.btn.btn-start:active { background: #F2AA0A; color: #00205B; transform: translateY(0) scale(0.98); }
+.btn.btn-start svg { width: 1.3em; height: 1.3em; animation: start-nudge 1.2s ease-in-out infinite; }
+@keyframes start-glow { 0%, 100% { box-shadow: 0 6px 18px rgba(255, 184, 28, 0.45); } 50% { box-shadow: 0 6px 28px rgba(255, 184, 28, 0.85); } }
+@keyframes start-nudge { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(4px); } }
+@media (prefers-reduced-motion: reduce) { .btn.btn-start, .btn.btn-start svg { animation: none; } }
 
 /* Progress wheel (top-right corner) and pop-up cheer */
 .progress-corner {
@@ -681,11 +879,30 @@ DST_PRINT_CSS <- "
 }
 .progress-caption { font-size: 11px; color: #475569; white-space: nowrap; }
 #dst-cheer {
-  position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%) translateY(20px); z-index: 3000;
-  background: #00205B; color: #fff; padding: 10px 20px; border-radius: 999px; font-size: 14px; font-weight: 600;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3); opacity: 0; pointer-events: none; transition: opacity 0.25s, transform 0.25s;
+  position: fixed; left: 50%; top: 44%; z-index: 3000;
+  display: flex; flex-direction: column; align-items: center; gap: 14px;
+  min-width: 300px; max-width: min(84vw, 560px); padding: 30px 44px 34px; overflow: hidden; text-align: center;
+  background: #ffffff; color: #00205B; border-radius: 26px;
+  box-shadow: 0 24px 70px rgba(0, 32, 91, 0.35), 0 0 0 100vmax rgba(0, 32, 91, 0.14);
+  opacity: 0; pointer-events: none; transform: translate(-50%, -46%) scale(0.88);
+  transition: opacity 0.3s ease, transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
-#dst-cheer.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+#dst-cheer.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+#dst-cheer.show { pointer-events: auto; cursor: pointer; }
+#dst-cheer .cheer-close { position: absolute; top: 10px; right: 18px; font-size: 28px; line-height: 1; color: #94a3b8; }
+#dst-cheer:hover .cheer-close { color: #00205B; }
+#dst-cheer .cheer-icon {
+  display: grid; place-items: center; width: 60px; height: 60px; border-radius: 50%;
+  background: #FFB81C; color: #00205B; font-size: 30px; font-weight: 700;
+  box-shadow: 0 0 0 8px rgba(255, 184, 28, 0.25);
+}
+#dst-cheer.show .cheer-icon { animation: cheer-pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1); }
+#dst-cheer .cheer-text { font-size: 26px; font-weight: 700; line-height: 1.3; }
+#dst-cheer .cheer-timer { position: absolute; left: 0; bottom: 0; width: 100%; height: 5px; background: #FFB81C; transform-origin: left; transform: scaleX(0); }
+#dst-cheer.show .cheer-timer { animation: cheer-timer 2.8s linear forwards; }
+@keyframes cheer-pop { 0% { transform: scale(0.4); } 100% { transform: scale(1); } }
+@keyframes cheer-timer { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+@media (max-width: 600px) { #dst-cheer { min-width: 0; padding: 22px 26px 26px; } #dst-cheer .cheer-text { font-size: 20px; } }
 .toc-step.locked { opacity: 0.45; cursor: not-allowed; }
 
 /* Policy descriptions page: the already have this policy question */
@@ -720,6 +937,84 @@ DST_PRINT_CSS <- "
 }
 "
 
+ONEPAGE_CSS <- "
+/* ---- One-page summary (scoped: everything starts with .onepage or .op-) ---- */
+.onepage { font-family: 'DM Sans', sans-serif; color: #193246; font-synthesis: none; page: onepage; }
+.onepage, .onepage * { box-sizing: border-box; }
+:where(.onepage) :is(h1, h2, p) { margin: 0; }
+.op-sheet { width: min(900px, 100%); min-height: 1165px; margin: 0 auto; padding: 44px 54px 34px; background: #fcfdfb; box-shadow: 0 18px 60px rgb(27 43 56 / 14%); }
+.op-header, .op-section-heading, .op-signal-head, .op-signal-row, .op-footer { display: flex; align-items: center; justify-content: space-between; }
+.op-header { padding-bottom: 17px; background: #ffffff; border-bottom: 1px solid #d3dcde; }
+.op-brand { display: flex; gap: 10px; align-items: center; }
+.op-brand-mark { display: grid; width: 30px; height: 30px; place-items: center; color: #ffffff; background: #1d596b; border-radius: 50%; }
+.op-brand-mark svg { width: 15px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.7; }
+.op-brand strong { color: #254b5e; font-size: 10.5px; letter-spacing: 0.11em; text-transform: uppercase; }
+.op-meta { display: grid; gap: 2px; text-align: right; }
+.op-meta span { color: #829096; font-size: 8.5px; }
+.op-meta strong { color: #52666f; font-size: 9px; }
+.op-hero { padding: 27px 0 24px; }
+.op-eyebrow { margin: 0 0 7px; color: #ad7922; font-size: 9px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; }
+.onepage h1 { max-width: 610px; color: #12364a; font-family: 'Newsreader', serif; font-size: 34px; font-weight: 600; letter-spacing: -0.018em; line-height: 1.03; }
+.op-lede { max-width: 650px; margin-top: 10px; color: #64737b; font-size: 11px; line-height: 1.5; }
+.op-lede strong { color: #304d5b; }
+.op-comparison { padding: 22px 24px 18px; background: #ffffff; border: 1px solid rgb(244, 223, 177); }
+.op-section-heading { align-items: flex-end; }
+.op-section-heading h2, .op-discussion h2 { color: #173b4e; font-family: 'Newsreader', serif; font-size: 22px; font-weight: 600; line-height: 1; }
+.op-maximum { color: #7c898e; font-size: 8.5px; }
+.op-chart { margin-top: 17px; }
+.op-bar-row { display: grid; grid-template-columns: 24px 138px 1fr 38px; gap: 10px; align-items: center; min-height: 34px; }
+.op-rank { display: grid; width: 18px; height: 18px; place-items: center; color: #486776; background: #dce7eb; border-radius: 50%; font-size: 8.5px; font-weight: 700; }
+.op-rank-1 { color: #ffffff; background: #276e8d; }
+.op-bar-name { color: #314b59; font-size: 10px; font-weight: 600; }
+.op-bar-track { height: 13px; overflow: hidden; background: #e1e6e4; border-radius: 2px; }
+.op-bar-stack { display: flex; height: 100%; }
+.op-bar-segment + .op-bar-segment { border-left: 1px solid #ffffff; }
+.op-data { background: #1f5fa8; }
+.op-process { background: #c18a19; }
+.op-support { background: #8c2857; }
+.op-bar-score { color: #244352; font-family: 'Newsreader', serif; font-size: 15px; font-weight: 600; text-align: right; }
+.op-axis { display: flex; justify-content: space-between; margin: 2px 48px 0 182px; color: #899498; font-size: 7.5px; }
+.op-legend { display: flex; gap: 18px; margin: 12px 0 0 172px; color: #63727a; font-size: 8px; }
+.op-legend span { display: inline-flex; gap: 5px; align-items: center; }
+.op-legend i { width: 8px; height: 8px; border-radius: 1px; }
+.op-signals { margin-top: 24px; }
+.op-signals-heading > p { color: #7d898e; font-size: 8.5px; }
+.op-signal-table { margin-top: 12px; border-top: 1px solid #cdd7d9; }
+.op-signal-head, .op-signal-row { display: grid; grid-template-columns: 1.05fr 1.2fr 1.2fr; }
+.op-signal-head { min-height: 29px; color: #7c898f; font-size: 8px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+.op-signal-head span, .op-signal-row > div { padding: 6px 13px; }
+.op-signal-head span:first-child, .op-signal-row > div:first-child { padding-left: 4px; }
+.op-signal-row { min-height: 61px; border-top: 1px solid #e0e5e5; }
+.op-signal-row > div + div { border-left: 1px solid #e3e7e7; }
+.op-policy-cell { display: flex; gap: 9px; align-items: center; }
+.op-policy-cell strong { color: #314d5b; font-size: 9.5px; }
+.op-signal-list { display: flex; gap: 8px; align-items: center; }
+.op-signal-list > div { display: grid; gap: 4px; color: #53656e; font-size: 8.5px; }
+.op-signal-icon { display: grid; width: 19px; height: 19px; flex: 0 0 auto; place-items: center; border-radius: 50%; }
+.op-signal-icon svg { width: 11px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.8; }
+.op-signal-icon.op-positive { color: #3d7968; background: #e7f1ed; }
+.op-signal-icon.op-caution { color: #a06d18; background: #f6ecd9; }
+.op-discussion { display: grid; grid-template-columns: 220px 1fr; gap: 25px; align-items: center; margin-top: 24px; padding: 17px 20px; background: #f5efe4; border-left: 3px solid #bd8a30; }
+.op-discussion-intro { display: flex; gap: 12px; align-items: center; }
+.op-discussion-number { display: grid; width: 36px; height: 36px; flex: 0 0 auto; place-items: center; color: #ffffff; background: #b98327; border-radius: 50%; font-family: 'Newsreader', serif; font-size: 19px; }
+.op-discussion h2 { font-size: 18px; }
+.op-discussion ol { display: grid; gap: 7px; margin: 0; padding-left: 19px; color: #565e60; font-size: 8.5px; line-height: 1.35; }
+.op-discussion li::marker { color: #9d711f; font-weight: 700; }
+.op-footer { gap: 35px; align-items: flex-end; margin-top: 23px; padding-top: 13px; color: #7a878c; border-top: 1px solid #d7dede; }
+.op-footer p { max-width: 630px; font-size: 8px; line-height: 1.45; }
+.op-footer strong { color: #556a74; }
+.op-footer > span { flex: 0 0 auto; font-size: 7.5px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; }
+
+/* Printing: a named page so only this sheet is full-bleed letter size */
+@page onepage { size: letter portrait; margin: 0; }
+@media print {
+  .op-sheet { width: 100%; min-height: 0; padding: 0.1in 0.2in; box-shadow: none; }
+  @supports (page: onepage) {
+    .op-sheet { width: 8.5in; min-height: 11in; padding: 0.42in 0.52in 0.3in; }
+  }
+}
+"
+
 ui <- page_fillable(
   theme = bs_theme(version = 5, primary = "#003594", base_font = font_google("Inter")),
   tags$head(
@@ -739,7 +1034,11 @@ ui <- page_fillable(
         }
       });
     ")),
+    tags$link(rel = "stylesheet",
+              href = paste0("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&",
+                            "family=Newsreader:opsz,wght@6..72,600&display=swap")),
     tags$style(HTML(DST_PRINT_CSS)),
+    tags$style(HTML(ONEPAGE_CSS)),
     tags$script(HTML("
       // Scoring page: show the criteria one group at a time (Data and evidence,
       // Logistical/process, ...). A group appears once every row in the groups above
@@ -747,12 +1046,48 @@ ui <- page_fillable(
       // A small pop-up message at the bottom of the screen.
       window.dstCheer = function(msg) {
         var el = document.getElementById('dst-cheer');
-        if (!el) { el = document.createElement('div'); el.id = 'dst-cheer'; document.body.appendChild(el); }
-        el.textContent = msg;
+        if (!el) {
+          el = document.createElement('div');
+          el.id = 'dst-cheer';
+          el.setAttribute('role', 'status');
+          var icon = document.createElement('div');
+          icon.className = 'cheer-icon';
+          icon.textContent = '\u2713';
+          var txt = document.createElement('div');
+          txt.className = 'cheer-text';
+          var bar = document.createElement('div');
+          bar.className = 'cheer-timer';
+          var close = document.createElement('div');
+          close.className = 'cheer-close';
+          close.setAttribute('aria-hidden', 'true');
+          close.textContent = '\u00d7';
+          el.appendChild(close);
+          el.appendChild(icon);
+          el.appendChild(txt);
+          el.appendChild(bar);
+          document.body.appendChild(el);
+        }
+        el.querySelector('.cheer-text').textContent = msg;
+        el.classList.remove('show');
+        void el.offsetWidth;   // restart the animations each time
         el.classList.add('show');
+        window.DSTCheerShownAt = Date.now();
         clearTimeout(window.DSTCheerTimer);
-        window.DSTCheerTimer = setTimeout(function() { el.classList.remove('show'); }, 4500);
+        window.DSTCheerTimer = setTimeout(function() { el.classList.remove('show'); }, 2800);
       };
+      // The message goes away on its own after a few seconds, or as soon as you click
+      // anywhere (or press Escape).
+      window.dstCheerHide = function() {
+        var el = document.getElementById('dst-cheer');
+        if (el) el.classList.remove('show');
+        clearTimeout(window.DSTCheerTimer);
+      };
+      document.addEventListener('click', function() {
+        var el = document.getElementById('dst-cheer');
+        // Ignore the click that was already in progress when the message appeared.
+        if (el && el.classList.contains('show') && Date.now() - (window.DSTCheerShownAt || 0) > 400) window.dstCheerHide();
+      }, true);
+      document.addEventListener('keydown', function(e) { if (e.key === 'Escape') window.dstCheerHide(); });
       window.DSTReveal = function() {
         var els = document.querySelectorAll('.score-grid-scroll [data-group]');
         if (!els.length) return;
@@ -1292,8 +1627,8 @@ server <- function(input, output, session) {
       }
       label <- criteria$name[criteria$id == id]
       rows[[length(rows) + 1]] <- fluidRow(
-        class = "weight-row", style = sprintf("border-left:3px solid %s; padding-left:8px;", accent),
-        column(6, div(style = "display:flex; align-items:center; gap:8px;", crit_dot(id), label)),
+        class = "weight-row accent-line", style = sprintf("border-left-color:%s;", accent),
+        column(6, div(style = "display:flex; align-items:center; gap:8px;", label)),
         column(4, sliderInput(paste0("w_slider_", id), NULL, min = 0, max = 100,
                               value = defaults[[id]], step = 1, ticks = FALSE, width = "100%")),
         column(2, numericInput(paste0("w_", id), NULL, value = defaults[[id]], min = 0, max = 100, step = 1))
@@ -1379,12 +1714,16 @@ server <- function(input, output, session) {
                            if (identical(gi, first_open)) "group-current"), collapse = " ")
       group_rows <- lapply(groups[[gi]], function(cid) {
         vals <- vapply(pols, function(pid) cell_val(cid, pid), character(1))
-        fluidRow(class = paste("weight-row score-row", grp_class),
+        fluidRow(class = paste("weight-row score-row accent-line", grp_class),
                  `data-group` = gi, `data-revealed` = shown,
+                 style = sprintf("border-left-color:%s;", accent),
                  column(3, div(style = "display:flex; align-items:center; gap:8px;",
-                               crit_dot(cid), criteria$name[criteria$id == cid])),
+                               criteria$name[criteria$id == cid])),
                  column(1, span(style = "font-family:monospace;color:var(--ink-soft);", weights[[cid]])),
-                 column(8, score_scale(cid, pols, vals))
+                 column(8, div(class = "pol-lanes",
+                               # one lane per policy: a marker always stays in its own lane,
+                               # so the row never changes height when markers move
+                               lapply(pols, function(pid) score_scale(cid, pid, vals[pid]))))
         )
       })
       tagList(
@@ -1400,6 +1739,17 @@ server <- function(input, output, session) {
         tagList(grid_rows),
         tags$script(HTML("window.DSTDoneCount = undefined; setTimeout(function() { if (window.DSTChipInit) window.DSTChipInit(); if (window.DSTReveal) window.DSTReveal(); }, 60);")))
   })
+  
+  # One-page summary (see op_summary above). It sits in a hidden container on the
+  # Ranking page; the "One-page summary" button copies it into the preview window.
+  output$onepage_summary <- renderUI({
+    contrib <- results()
+    if (is.null(contrib)) return(NULL)
+    op_summary(contrib,
+               n_criteria = length(included_criteria()),
+               left_out = policies$name[!(policies$id %in% included_policies())])
+  })
+  outputOptions(output, "onepage_summary", suspendWhenHidden = FALSE)
   
   output$report_summary <- renderUI({
     contrib <- results()
@@ -1800,25 +2150,27 @@ server <- function(input, output, session) {
                      uiOutput("scoring_status"),
                      uiOutput("scoring_grid")
                    ),
-                   results = div(id = "print-source-results",
-                                 page_heading("bar-chart-line", "Policy comparison report"),
-                                 p(class = "dst-hint", "Generated ", format(Sys.Date(), "%B %d, %Y"),
-                                   " \u2014 a self-contained summary of how each policy scored, meant to stand on its own in a meeting or printout."),
-                                 print_buttons("print-source-results"),
-                                 uiOutput("report_summary"),
-                                 div(class = "report-intro",
-                                     div(class = "report-intro-title", "How to read this report"),
-                                     p("Each policy below was scored using the criteria your team chose, weighted by how important your team said they were, and rated None/Low/Medium/High using local data, published evidence, and staff judgment."),
-                                     p(sprintf("Each policy's total score is out of a possible %d points \u2014 %d would mean every criterion was rated as favorably as possible.", MAX_POSSIBLE, MAX_POSSIBLE)),
-                                     p("Three criteria run in reverse: for ", strong("industry pushback"), ", ", strong("preemption"), ", and ", strong("net budgetary impact"), ", a lower rating is the better outcome, so a policy rated \u201cNone\u201d on these adds the most to its score, and \u201cHigh\u201d adds the least."),
-                                     p("For each policy, the green box lists what's helping its case and the red box lists what's genuinely holding it back. A gray box appears too if anything is rated in a way that contributes nothing either way \u2014 the table underneath has the full, criterion-by-criterion math.")
-                                 ),
-                                 uiOutput("policy_reports"),
-                                 div(class = "results-chart-section",
-                                     page_heading("bar-chart-line", "How the policies stack up"),
-                                     p(class = "dst-hint", sprintf("Each bar shows a policy's total score out of a possible %d points \u2014 %d would mean every criterion you selected was rated as favorably as possible. Segment colors show which criteria are driving that score; hover or tap a segment for its exact contribution.", MAX_POSSIBLE, MAX_POSSIBLE)),
-                                     uiOutput("results_board")
-                                 )
+                   results = tagList(div(id = "print-source-results",
+                                         page_heading("bar-chart-line", "Policy comparison report"),
+                                         p(class = "dst-hint", "Generated ", format(Sys.Date(), "%B %d, %Y"),
+                                           " \u2014 a self-contained summary of how each policy scored, meant to stand on its own in a meeting or printout."),
+                                         results_buttons(),
+                                         uiOutput("report_summary"),
+                                         div(class = "report-intro",
+                                             div(class = "report-intro-title", "How to read this report"),
+                                             p("Each policy below was scored using the criteria your team chose, weighted by how important your team said they were, and rated None/Low/Medium/High using local data, published evidence, and staff judgment."),
+                                             p(sprintf("Each policy's total score is out of a possible %d points \u2014 %d would mean every criterion was rated as favorably as possible.", MAX_POSSIBLE, MAX_POSSIBLE)),
+                                             p("Three criteria run in reverse: for ", strong("industry pushback"), ", ", strong("preemption"), ", and ", strong("net budgetary impact"), ", a lower rating is the better outcome, so a policy rated \u201cNone\u201d on these adds the most to its score, and \u201cHigh\u201d adds the least."),
+                                             p("For each policy, the green box lists what's helping its case and the red box lists what's genuinely holding it back. A gray box appears too if anything is rated in a way that contributes nothing either way \u2014 the table underneath has the full, criterion-by-criterion math.")
+                                         ),
+                                         uiOutput("policy_reports"),
+                                         div(class = "results-chart-section",
+                                             page_heading("bar-chart-line", "How the policies stack up"),
+                                             p(class = "dst-hint", sprintf("Each bar shows a policy's total score out of a possible %d points \u2014 %d would mean every criterion you selected was rated as favorably as possible. Segment colors show which criteria are driving that score; hover or tap a segment for its exact contribution.", MAX_POSSIBLE, MAX_POSSIBLE)),
+                                             uiOutput("results_board")
+                                         )
+                   ),
+                   div(id = "print-source-onepage", class = "print-source-hidden", uiOutput("onepage_summary"))
                    ),
                    next_steps = tagList(
                      page_heading("flag", "What to do now"),
@@ -1844,8 +2196,15 @@ server <- function(input, output, session) {
                    if (idx > 1) actionButton("nav_back", tagList(bs_icon("chevron-left"), "Back"), class = "btn-outline-secondary") else div(),
                    # Ranking page only: a second Preview & print button between
                    # Back and Next, so it's at the bottom of the report too.
-                   if (step == "results") print_buttons("print-source-results"),
-                   if (idx < length(step_ids)) actionButton("nav_next", tagList("Next", bs_icon("chevron-right")), class = "btn-primary") else div()
+                   if (step == "results") results_buttons(),
+                   if (idx < length(step_ids)) {
+                     if (step == "example") {
+                       # Friendly, eye-catching start button (styled by .btn-start)
+                       actionButton("nav_next", tagList("Let's get started", bs_icon("arrow-right-circle-fill")), class = "btn-primary btn-start")
+                     } else {
+                       actionButton("nav_next", tagList("Next", bs_icon("chevron-right")), class = "btn-primary")
+                     }
+                   } else div()
     )
     
     div(class = "dst-card", body, nav_row)
