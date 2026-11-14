@@ -1,0 +1,131 @@
+/* components.css - print preview, pop-up messages, progress wheel, buttons, colored edge lines, print rules.
+   Loaded by app.R from the www/ folder. Edit freely - no quoting rules apply here. */
+.policy-report-details { margin-top: 12px; }
+.policy-report-details > summary {
+  cursor: pointer; font-weight: 600; color: #003594; padding: 6px 0;
+}
+.policy-report-details > summary:hover { text-decoration: underline; }
+
+.print-source-hidden { display: none; }
+.score-grid-scroll [data-group]:not([data-revealed='1']) { display: none; }
+.score-group-label { margin-top: 14px; scroll-margin-top: 70px; }
+
+/* Scoring: finished groups fade back (hover or focus brings them forward again); the current group stands out */
+.score-grid-scroll .group-done { opacity: 0.4; transition: opacity 0.3s; }
+.score-grid-scroll .group-done:hover, .score-grid-scroll .group-done:focus-within { opacity: 1; }
+.score-grid-scroll .score-row.group-current { background: rgba(255, 184, 28, 0.08); }
+.print-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0 16px; }
+
+#print-preview {
+  position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 2000;
+  background: rgba(15, 23, 42, 0.72); display: flex; flex-direction: column;
+}
+#print-preview .pp-toolbar {
+  display: flex; align-items: center; gap: 10px; padding: 10px 16px;
+  background: #00205B; color: #fff;
+}
+#print-preview .pp-title { font-weight: 600; margin-right: auto; }
+#print-preview .pp-scroll { flex: 1; overflow: auto; padding: 24px 12px; }
+#print-preview .pp-sheet {
+  background: #fff; color: #1f2937; max-width: 8.5in; margin: 0 auto;
+  padding: 0.5in; box-shadow: 0 6px 30px rgba(0, 0, 0, 0.35);
+}
+#print-preview .pp-card {
+  max-width: none !important; margin: 0 !important; padding: 0 !important;
+  border: 0 !important; box-shadow: none !important; background: transparent !important;
+}
+#print-preview summary { display: none; }
+#print-preview .pp-sheet.pp-flat { padding: 0; max-width: 940px; background: transparent; box-shadow: none; }
+
+.footer-nav .print-actions { margin: 0; justify-content: center; }
+.weights-actions { margin: 4px 0 12px; }
+
+/* Category colour line on the left edge of Weights and Scoring rows. The colour is set per row
+   (border-left-color); the rounded corners make the line curve in slightly at the top and bottom. */
+.accent-line { border-left: 4px solid transparent; border-radius: 8px; padding-left: 10px; }
+
+/* The start button on the Example use case page: bright, friendly, hard to miss */
+.btn.btn-start {
+  display: inline-flex; align-items: center; gap: 10px; padding: 12px 26px;
+  background: #FFB81C; color: #00205B; border: 0; border-radius: 999px;
+  font-size: 17px; font-weight: 700;
+  box-shadow: 0 6px 18px rgba(255, 184, 28, 0.45);
+  transition: transform 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+  animation: start-glow 2.4s ease-in-out infinite;
+}
+.btn.btn-start:hover, .btn.btn-start:focus { background: #FFC83D; color: #00205B; transform: translateY(-2px) scale(1.04); box-shadow: 0 10px 26px rgba(255, 184, 28, 0.7); }
+.btn.btn-start:active { background: #F2AA0A; color: #00205B; transform: translateY(0) scale(0.98); }
+.btn.btn-start svg { width: 1.3em; height: 1.3em; animation: start-nudge 1.2s ease-in-out infinite; }
+@keyframes start-glow { 0%, 100% { box-shadow: 0 6px 18px rgba(255, 184, 28, 0.45); } 50% { box-shadow: 0 6px 28px rgba(255, 184, 28, 0.85); } }
+@keyframes start-nudge { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(4px); } }
+@media (prefers-reduced-motion: reduce) { .btn.btn-start, .btn.btn-start svg { animation: none; } }
+
+/* Progress wheel (top-right corner) and pop-up cheer */
+.progress-corner {
+  position: fixed; top: 12px; right: 16px; z-index: 1500; display: flex; flex-direction: column;
+  align-items: center; gap: 2px; background: #fff; border-radius: 14px; padding: 6px 10px 5px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.15);
+}
+.progress-ring { width: 48px; height: 48px; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
+.progress-ring-inner {
+  width: 36px; height: 36px; border-radius: 50%; background: #fff; color: #00205B;
+  display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700;
+}
+.progress-caption { font-size: 11px; color: #475569; white-space: nowrap; }
+#dst-cheer {
+  position: fixed; left: 50%; top: 44%; z-index: 3000;
+  display: flex; flex-direction: column; align-items: center; gap: 14px;
+  min-width: 300px; max-width: min(84vw, 560px); padding: 30px 44px 34px; overflow: hidden; text-align: center;
+  background: #ffffff; color: #00205B; border-radius: 26px;
+  box-shadow: 0 24px 70px rgba(0, 32, 91, 0.35), 0 0 0 100vmax rgba(0, 32, 91, 0.14);
+  opacity: 0; pointer-events: none; transform: translate(-50%, -46%) scale(0.88);
+  transition: opacity 0.3s ease, transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+#dst-cheer.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+#dst-cheer.show { pointer-events: auto; cursor: pointer; }
+#dst-cheer .cheer-close { position: absolute; top: 10px; right: 18px; font-size: 28px; line-height: 1; color: #94a3b8; }
+#dst-cheer:hover .cheer-close { color: #00205B; }
+#dst-cheer .cheer-icon {
+  display: grid; place-items: center; width: 60px; height: 60px; border-radius: 50%;
+  background: #FFB81C; color: #00205B; font-size: 30px; font-weight: 700;
+  box-shadow: 0 0 0 8px rgba(255, 184, 28, 0.25);
+}
+#dst-cheer.show .cheer-icon { animation: cheer-pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1); }
+#dst-cheer .cheer-text { font-size: 26px; font-weight: 700; line-height: 1.3; }
+#dst-cheer .cheer-timer { position: absolute; left: 0; bottom: 0; width: 100%; height: 5px; background: #FFB81C; transform-origin: left; transform: scaleX(0); }
+#dst-cheer.show .cheer-timer { animation: cheer-timer 2.8s linear forwards; }
+@keyframes cheer-pop { 0% { transform: scale(0.4); } 100% { transform: scale(1); } }
+@keyframes cheer-timer { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+@media (max-width: 600px) { #dst-cheer { min-width: 0; padding: 22px 26px 26px; } #dst-cheer .cheer-text { font-size: 20px; } }
+.toc-step.locked { opacity: 0.45; cursor: not-allowed; }
+
+/* Policy descriptions page: the already have this policy question */
+.policy-have { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 12px; }
+.policy-have .form-group { margin-bottom: 0; }
+.policy-have-q { font-weight: 600; }
+.policy-card.policy-removed .pname, .policy-card.policy-removed .pdesc { opacity: 0.55; }
+.policy-removed-note { margin-top: 8px; font-size: 13px; font-style: italic; color: #8a5a00; }
+
+@media print { #dst-cheer, .progress-corner { display: none !important; } }
+
+@page { margin: 0.6in; }
+@media print {
+  /* Always print background colors (bars, badges, tinted boxes), even when the
+     print dialog's Background graphics option is off. */
+  *, *::before, *::after {
+    -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;
+  }
+  .no-print { display: none !important; }
+  .policy-report-details > summary { display: none; }
+  .policy-report-details > *:not(summary) { display: block !important; }
+  body.print-preview-open > *:not(#print-preview) { display: none !important; }
+  html, body { height: auto !important; overflow: visible !important; display: block !important; }
+  #print-preview { position: static; background: none; display: block; }
+  #print-preview .pp-toolbar { display: none !important; }
+  #print-preview .pp-scroll { overflow: visible; padding: 0; }
+  #print-preview .pp-sheet { max-width: none; padding: 0; box-shadow: none; }
+  #print-preview, #print-preview * {
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  #print-preview .policy-report-card { break-inside: avoid; }
+}

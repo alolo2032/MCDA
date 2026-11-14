@@ -1,3 +1,37 @@
+# ============================================================================
+#  Tobacco Policy DST  -  app.R
+# ============================================================================
+#  FILES IN THIS APP
+#    app.R        the app itself: layout and logic (this file)
+#    content.R    ALL wording, plus the policies and criteria  <- edit this for language changes
+#    www/         styles.css          original page styles (colors, sidebar, cards)
+#                 components.css      print window, pop-ups, progress wheel, buttons
+#                 scoring.css         Scoring-page tabs and cards
+#                 one-page-summary.css  the printable one-page sheet
+#                 pitt_logo.png       sidebar logo
+#    scores_data.xlsx (optional)  prefilled ratings
+#
+#  FINDING YOUR WAY AROUND THIS FILE (search for the tag, e.g.  [S4]  )
+#    [S1]  Your wording and data      loads content.R
+#    [S2]  Colors and scoring model   the weighted-sum math
+#    [S3]  Small building blocks      headings, Ranking-page buttons
+#    [S4]  One-page summary sheet     builds the printable sheet
+#    [S5]  Scoring-page cards         one card per criterion
+#    [S6]  Glossary and weight helpers
+#    [S7]  Reading the scores file
+#    [S8]  The steps                  order of the pages
+#    [S9]  Browser scripts            print window, pop-ups, tabs
+#    [S10] The page frame (UI)        loads styles, scripts, sidebar
+#    [S11] The server                 behaviour, then one block per page
+#
+#  QUICK GUIDE
+#    Change a sentence or label ......... content.R  (the TXT list, grouped by page)
+#    Change a policy or criterion ....... content.R  (policies / criteria)
+#    Rename a criteria group ............ content.R  (CAT)
+#    Change how something looks ......... www/*.css
+#    Change how scores are calculated ... [S2] in this file
+# ============================================================================
+
 library(shiny)
 library(bslib)
 library(readxl)
@@ -31,65 +65,31 @@ tryCatch(
   }
 )
 
-policies <- data.frame(
-  id   = c("flavor", "tax", "registry", "t21"),
-  name = c("Flavor ban", "ENDS tax (10%)", "ENDS registry", "T21 enforcement"),
-  description = c(
-    "A flavor ban would stop the sale of any tobacco product with flavors, including menthol.",
-    "A tax on ENDS products would increase the price of ENDS products using a tax. The specifics of the tax approach are left up to the state, but we assume that the tax would raise the cost of ENDS products by about 10%.",
-    "An ENDS registry would require tobacco retailers to only sell ENDS products that are FDA approved and exist in the registry.",
-    "Increasing Tobacco 21 enforcement would increase the number of random inspections conducted to fine tobacco retailers who sell to underage buyers. Tobacco 21 is a federal law that prevents the sale of tobacco to anyone under the age of 21, and most states also have their own, additional T21 policy."
-  ),
-  # Shown under "Evidence & notes" on the Policy descriptions page. Edit
-  # these strings directly to fill them in -- use "\n" for a paragraph
-  # break within one policy's text.
-  evidence = c(
-    "[insert evidence here]",
-    "[insert evidence here]",
-    "[insert evidence here]",
-    "[insert evidence here]"
-  ),
-  stringsAsFactors = FALSE
+
+
+# ============================================================================
+#  SECTION 1 · YOUR WORDING AND DATA  [S1]
+#  Every sentence, label, policy and criterion in the tool lives in content.R
+#  (next to this file). To change wording, edit content.R - not this file.
+# ============================================================================
+
+# content.R defines: TXT (all page text), policies, criteria, CAT (group names),
+# score_choices (None/Low/Medium/High), step_labels, intro_timeline, TRANSITION_MSG,
+# GLOSSARY, OP_SHORT, OP_CATEGORY_LABEL and SG_GROUP_TEXT.
+tryCatch(
+  source("content.R", encoding = "UTF-8"),
+  error = function(e) stop(
+    "Couldn't load content.R (it should sit in the same folder as app.R). ",
+    "Working directory is '", getwd(), "'. Original problem: ", conditionMessage(e),
+    call. = FALSE
+  )
 )
 
-criteria <- data.frame(
-  id = c("data_gap", "other_states", "evidence", "priority_pop",
-         "industry_pushback", "preemption", "budget",
-         "public_support", "branch_support", "legislature_support", "partners_aligned"),
-  name = c(
-    "Our state data show a gap in outcomes",
-    "Other states have enacted the policy",
-    "Existing evidence that the policy works",
-    "Addresses needs in priority populations",
-    "Likely tobacco industry pushback",
-    "Local policy action is preempted",
-    "Net budgetary impact",
-    "The public's support for the policy",
-    "Our branch's support for the policy",
-    "The state legislature's support for the policy",
-    "Tobacco control partners are aligned"
-  ),
-  description = c(
-    "Extent to which state data indicate a gap between desired and actual tobacco use outcomes. Data could be quantitative or qualitative and be from state or local sources.",
-    "Whether or not similar states and localities have experience enacting the policy.",
-    "The strength of evidence (quantity and quality) regarding the policy's potential effects on tobacco outcomes across the population.",
-    "The policy is focused on needs in priority populations, as defined by your state or the CDC. A focus on priority populations could potentially reduce health inequities.",
-    "Likely pushback from the tobacco industry, for example through media campaigns or litigation.",
-    "Whether localities are prohibited from enacting stricter tobacco control policies than the state.",
-    "The projected net impact of the policy on state or agency budgets and spending (e.g., infrastructure changes, staffing), weighing costs against any savings or new revenue. Rate it higher the larger the expected net cost.",
-    "The extent of public support for the policy. This information could be identified through focus groups, surveys, or other routes.",
-    "Extent of support from the executive branch for this policy, including departmental leadership and the governor's office.",
-    "Legislative support for the policy, whether passed through the legislature or by executive order.",
-    "Tobacco control partners are in alignment on the policy issue, including their support and available capacity (staffing, resources) to support implementation and enforcement."
-  ),
-  category = c(
-    "Data and evidence", "Data and evidence", "Data and evidence", "Data and evidence",
-    "Logistical/process", "Logistical/process", "Logistical/process",
-    "Expected policy support", "Expected policy support", "Expected policy support", "Expected policy support"
-  ),
-  default_weight = c(12, 3, 18, 18, 1, 7, 4, 7, 8, 13, 9),
-  stringsAsFactors = FALSE
-)
+# ============================================================================
+#  SECTION 2 · COLORS AND THE SCORING MODEL  [S2]
+#  Design colors, then the weighted-sum math. Change these only if you mean to
+#  change how scores are calculated.
+# ============================================================================
 
 ## Pitt-branded, colorblind-safe palette: each category gets its own hue
 ## family (blue / gold / warm red) from the official Pitt brand guide, with
@@ -119,11 +119,11 @@ crit_colors <- setNames(
 # One accent color per criteria category (matches the hue family already
 # used inside crit_colors), reused for section dividers on the Criteria and
 # Weights pages so the grouping reads as color, not just as text.
-category_colors <- c(
-  "Data and evidence"       = "#003594",  # Pitt Royal Blue
-  "Logistical/process"      = "#C98A00",  # deepened Pitt Gold (legible as text/border)
-  "Expected policy support" = "#770538"   # Pitt Merlot
-)
+category_colors <- setNames(
+  c("#003594",    # Data and evidence       -- Pitt Royal Blue
+    "#C98A00",    # Logistical/process      -- deepened Pitt Gold (legible as text/border)
+    "#770538"),   # Expected policy support -- Pitt Merlot
+  CAT)            # (the group names themselves live in content.R)
 
 ## =========================================================================
 ## ==========================  SCORING FUNCTION  ===========================
@@ -135,11 +135,8 @@ category_colors <- c(
 ## the boost/drag callouts -- ultimately reads from here; nothing re-derives
 ## the scoring rules on its own.
 
-# Rating scale: None/Low/Medium/High -> 0/1/2/3. This is the only place
-# that mapping is defined; everything else (dropdowns, labels, the backend
-# scores-file parser) reads from this same vector.
-score_choices <- c("None" = "0", "Low" = "1", "Medium" = "2", "High" = "3")
 
+# (score_choices - the None/Low/Medium/High labels - is defined in content.R.)
 # Same four ratings, plus a genuinely blank option at the front -- used
 # only for the Scoring page's dropdowns, so a criterion/policy cell with no
 # value in the backend scores file can show blank (prompting someone to
@@ -202,41 +199,30 @@ compute_scores <- function(raw_scores, weights_raw) {
 ## =========================  END SCORING FUNCTION  ========================
 ## =========================================================================
 
+# ============================================================================
+#  SECTION 3 · SMALL BUILDING BLOCKS  [S3]
+#  Reusable pieces: page headings, the Ranking-page buttons, the glossary helper.
+# ============================================================================
+
 # Small helper: a heading with a Bootstrap icon in front of it (used on every
 # page for quicker visual scanning / a less form-like feel).
 page_heading <- function(icon_name, text) {
   div(class = "dst-heading", bs_icon(icon_name), h2(text))
 }
 
-# One "Preview & print" button for a printable section. `source_id` is the
-# id of the element whose contents should be printed (see DST_PRINT_JS below).
-# Clicking it opens an on-screen preview of the printout; the preview's
-# toolbar has the "Print / save as PDF" button, so what prints always matches
-# what the preview shows.
-print_buttons <- function(source_id) {
-  div(class = "print-actions no-print",
-      tags$button(type = "button", class = "btn btn-outline-secondary btn-sm print-btn",
-                  onclick = sprintf("DSTPrint.open('#%s', false)", source_id),
-                  bs_icon("printer"), "Preview & print"))
-}
+
+# ============================================================================
+#  SECTION 4 · THE ONE-PAGE SUMMARY SHEET  [S4]
+#  Builds the printable sheet. Its wording is in content.R (op_* entries);
+#  its look is www/one-page-summary.css.
+# ============================================================================
 
 # ---- One-page summary -------------------------------------------------------
 # A printable one-page version of the results, laid out like the Figma design.
 # It is opened from the Ranking page ("One-page summary" button) in the same
 # preview / print window as the full report. Every class name starts with op- so
-# its styles (ONEPAGE_CSS, further down) can't clash with the rest of the app.
-OP_SHORT <- c(
-  data_gap = "State data show a gap", other_states = "Other states have enacted it",
-  evidence = "Evidence it works", priority_pop = "Serves priority populations",
-  industry_pushback = "Industry pushback", preemption = "Local action preempted",
-  budget = "Net budgetary impact", public_support = "Public support",
-  branch_support = "Our branch's support", legislature_support = "Legislature's support",
-  partners_aligned = "Partners aligned"
-)
-OP_CATEGORY_CLASS <- c("Data and evidence" = "op-data", "Logistical/process" = "op-process",
-                       "Expected policy support" = "op-support")
-OP_CATEGORY_LABEL <- c("Data and evidence" = "Data & evidence", "Logistical/process" = "Logistical & process",
-                       "Expected policy support" = "Expected policy support")
+# its styles (www/one-page-summary.css) can't clash with the rest of the app.
+OP_CATEGORY_CLASS <- setNames(c("op-data", "op-process", "op-support"), CAT)
 
 op_icon <- function(kind) {
   switch(kind,
@@ -246,7 +232,7 @@ op_icon <- function(kind) {
 }
 op_rank_badge <- function(rank) tags$span(class = paste("op-rank", if (rank == 1) "op-rank-1"), rank)
 op_list <- function(items) tags$div(lapply(items, tags$span))
-op_join <- function(x) if (length(x) < 2) x else paste(paste(x[-length(x)], collapse = ", "), "and", x[length(x)])
+op_join <- function(x) if (length(x) < 2) x else paste0(paste(x[-length(x)], collapse = ", "), TXT$join_and, x[length(x)])
 
 # contrib: the results() table; n_criteria: criteria used; left_out: names of
 # policies left out because the state already has them.
@@ -264,30 +250,30 @@ op_summary <- function(contrib, n_criteria, left_out) {
   gap <- if (n > 1) score[1] - score[2] else NA_real_
   close_call <- length(top) == 1 && n > 1 && gap <= 0.15
   headline <- if (n == 1) {
-    sprintf("%s is the only policy being compared.", totals$name[1])
+    sprintf(TXT$op_only_policy, totals$name[1])
   } else if (length(top) > 1) {
-    sprintf("%s are tied for first.", op_join(totals$name[top]))
+    sprintf(TXT$op_tied, op_join(totals$name[top]))
   } else if (close_call) {
-    sprintf("%s comes out ahead, but it\u2019s a close call.", totals$name[1])
+    sprintf(TXT$op_ahead_close, totals$name[1])
   } else {
-    sprintf("%s comes out ahead.", totals$name[1])
+    sprintf(TXT$op_ahead, totals$name[1])
   }
   described <- if (length(top) > 1) top[length(top)] else min(2, n)
   rest <- if (described < n) seq(described + 1, n) else integer(0)
   lede_start <- if (n == 1) {
-    list(sprintf("It scored %.2f out of 3 points.", score[1]))
+    list(sprintf(TXT$op_scored_one, score[1]))
   } else if (length(top) > 1) {
-    list(sprintf("They each scored %.2f out of 3 points.", score[1]))
+    list(sprintf(TXT$op_scored_tie, score[1]))
   } else {
-    list(totals$name[2], " is ", if (close_call) "just ", tags$strong(sprintf("%.2f points behind", gap)), ".")
+    list(HTML(sprintf(if (close_call) TXT$op_behind_close else TXT$op_behind, htmltools::htmlEscape(totals$name[2]), gap)))
   }
   rest_text <- if (length(rest) == 1) {
-    sprintf(" %s trails at %.2f.", totals$name[rest], score[rest])
+    sprintf(paste0(" ", TXT$op_trails), totals$name[rest], score[rest])
   } else if (length(rest) >= 2) {
     mids <- rest[-length(rest)]
     last <- rest[length(rest)]
-    sprintf(" %s, while %s trails at %.2f.",
-            paste(sprintf("%s follows at %.2f", totals$name[mids], score[mids]), collapse = ", "),
+    sprintf(paste0(" ", TXT$op_follows_while),
+            paste(sprintf(TXT$op_follows, totals$name[mids], score[mids]), collapse = ", "),
             totals$name[last], score[last])
   } else ""
   
@@ -318,20 +304,20 @@ op_summary <- function(contrib, n_criteria, left_out) {
              tags$div(class = "op-policy-cell", op_rank_badge(totals$rank[i]), tags$strong(totals$name[i])),
              tags$div(class = "op-signal-list",
                       tags$span(class = "op-signal-icon op-positive", op_icon("check")),
-                      op_list(if (nrow(strong) > 0) two(strong) else "Nothing stands out")),
+                      op_list(if (nrow(strong) > 0) two(strong) else TXT$op_nothing_stands_out)),
              tags$div(class = "op-signal-list",
                       tags$span(class = "op-signal-icon op-caution", op_icon("alert")),
-                      op_list(if (nrow(weak) > 0) two(weak) else "No clear weak spots")))
+                      op_list(if (nrow(weak) > 0) two(weak) else TXT$op_no_weak_spots)))
   })
   
   crit_note <- if (n_criteria == nrow(criteria)) {
-    sprintf("Based on %d criteria and team-set weights.", n_criteria)
+    sprintf(TXT$op_based_all, n_criteria)
   } else {
-    sprintf("Based on %d of %d criteria and team-set weights.", n_criteria, nrow(criteria))
+    sprintf(TXT$op_based_some, n_criteria, nrow(criteria))
   }
   left_note <- if (length(left_out) > 0) {
-    sprintf(" Not compared because your state already has %s: %s.",
-            if (length(left_out) == 1) "it" else "them", paste(left_out, collapse = ", "))
+    sprintf(paste0(" ", TXT$left_out_note),
+            if (length(left_out) == 1) TXT$left_out_it else TXT$left_out_them, paste(left_out, collapse = ", "))
   } else ""
   today <- sub(" 0", " ", format(Sys.Date(), "%B %d, %Y"))
   
@@ -339,39 +325,39 @@ op_summary <- function(contrib, n_criteria, left_out) {
     class = "onepage op-sheet",
     tags$header(class = "op-header",
                 tags$div(class = "op-brand", tags$span(class = "op-brand-mark", op_icon("report")),
-                         tags$strong("Tobacco Policy DST")),
-                tags$div(class = "op-meta", tags$span("Decision Analysis"), tags$strong(today))),
+                         tags$strong(TXT$app_title)),
+                tags$div(class = "op-meta", tags$span(TXT$op_sheet_label), tags$strong(today))),
     tags$section(class = "op-hero",
-                 tags$p(class = "op-eyebrow", "At a glance"),
+                 tags$p(class = "op-eyebrow", TXT$at_a_glance),
                  tags$h1(headline),
                  tags$p(class = "op-lede", lede_start, rest_text)),
-    tags$section(class = "op-comparison", `aria-label` = "How the policies compare",
+    tags$section(class = "op-comparison", `aria-label` = TXT$op_compare_title,
                  tags$div(class = "op-section-heading",
-                          tags$div(tags$p(class = "op-eyebrow", "Weighted results"), tags$h2("How the policies compare")),
-                          tags$span(class = "op-maximum", sprintf("Maximum score \u00b7 %.2f", MAX_POSSIBLE))),
+                          tags$div(tags$p(class = "op-eyebrow", TXT$op_weighted_results), tags$h2(TXT$op_compare_title)),
+                          tags$span(class = "op-maximum", sprintf(TXT$op_max_score, MAX_POSSIBLE))),
                  tags$div(class = "op-chart", bar_rows,
                           tags$div(class = "op-axis", tags$span("0"), tags$span("1"), tags$span("2"), tags$span("3"))),
                  tags$div(class = "op-legend",
                           lapply(names(OP_CATEGORY_CLASS), function(cat)
                             tags$span(tags$i(class = OP_CATEGORY_CLASS[[cat]]), OP_CATEGORY_LABEL[[cat]])))),
-    tags$section(class = "op-signals", `aria-label` = "What stands out for each option",
+    tags$section(class = "op-signals", `aria-label` = TXT$op_signals_title,
                  tags$div(class = "op-section-heading op-signals-heading",
-                          tags$div(tags$p(class = "op-eyebrow", "Policy signals"), tags$h2("What stands out for each option")),
-                          tags$p("Highest and lowest contributing criteria")),
+                          tags$div(tags$p(class = "op-eyebrow", TXT$op_signals_eyebrow), tags$h2(TXT$op_signals_title)),
+                          tags$p(TXT$op_signals_sub)),
                  tags$div(class = "op-signal-table",
-                          tags$div(class = "op-signal-head", tags$span("Policy"), tags$span("Strongest on"), tags$span("Weakest on")),
+                          tags$div(class = "op-signal-head", tags$span(TXT$op_col_policy), tags$span(TXT$op_col_strongest), tags$span(TXT$op_col_weakest)),
                           signal_rows)),
     tags$section(class = "op-discussion",
                  tags$div(class = "op-discussion-intro", tags$span(class = "op-discussion-number", "3"),
-                          tags$div(tags$p(class = "op-eyebrow", "For the meeting"), tags$h2("Questions to discuss"))),
-                 tags$ol(tags$li("Do these rankings match your gut sense? If not, why not?"),
-                         tags$li("Which ratings were estimates rather than grounded in evidence?"),
-                         tags$li("Who else should weigh in before this becomes a recommendation?"))),
+                          tags$div(tags$p(class = "op-eyebrow", TXT$op_meeting_eyebrow), tags$h2(TXT$op_questions_title))),
+                 tags$ol(tags$li(TXT$op_question_1),
+                         tags$li(TXT$op_question_2),
+                         tags$li(TXT$op_question_3))),
     tags$footer(class = "op-footer",
-                tags$p(tags$strong("How scores were calculated. "), crit_note,
-                       " Ratings run from None to High, producing a score out of 3 points. Lower ratings are better for industry pushback, local preemption, and net budgetary impact.",
+                tags$p(tags$strong(paste0(TXT$op_calc_title, " ")), crit_note,
+                       paste0(" ", TXT$op_calc_text),
                        left_note),
-                tags$span("Policy comparison \u00b7 01"))
+                tags$span(TXT$op_footer_tag))
   )
 }
 
@@ -380,11 +366,16 @@ results_buttons <- function() {
   div(class = "print-actions no-print",
       tags$button(type = "button", class = "btn btn-outline-secondary btn-sm print-btn",
                   onclick = "DSTPrint.open('#print-source-results', false)",
-                  bs_icon("printer"), "Preview & print"),
+                  bs_icon("printer"), TXT$btn_preview_print),
       tags$button(type = "button", class = "btn btn-outline-secondary btn-sm print-btn",
                   onclick = "DSTPrint.open('#print-source-onepage', false)",
-                  bs_icon("file-earmark-text"), "One-page summary"))
+                  bs_icon("file-earmark-text"), TXT$btn_one_page))
 }
+
+# ============================================================================
+#  SECTION 5 · SCORING-PAGE CARDS  [S5]
+#  One card per criterion with a dropdown per policy. Look: www/scoring.css.
+# ============================================================================
 
 # ---- Scoring page: three-group tabs with dropdowns ------------------------------
 # The criteria are shown one group at a time (tabs across the top: Data and evidence,
@@ -392,11 +383,6 @@ results_buttons <- function() {
 # dropdown per policy. The dropdowns keep the same input ids as before
 # (s_<policy>_<criterion>), so the ranking, the progress wheel and the "scores
 # missing" check all work unchanged.
-SG_GROUP_TEXT <- c(
-  "Data and evidence"       = "Strength, relevance, and applicability of the evidence",
-  "Logistical/process"      = "Practical and political feasibility of implementation",
-  "Expected policy support" = "Likely support from decision-makers, partners, and the public"
-)
 
 # vals: character vector named by policy id; each is "" (not rated) or "0".."3".
 sg_select_card <- function(cid, pols, vals, weight, accent) {
@@ -411,19 +397,20 @@ sg_select_card <- function(cid, pols, vals, weight, accent) {
   })
   div(class = "sg-card", style = sprintf("border-left-color:%s;", accent),
       div(class = "sg-card-info",
-          div(class = "sg-card-title", h3(cname), span(class = "sg-weight", sprintf("Weight %s", weight)))),
+          div(class = "sg-card-title", h3(cname), span(class = "sg-weight", sprintf(TXT$card_weight_badge, weight)))),
       div(class = "sg-selects", cells))
 }
+
+# ============================================================================
+#  SECTION 6 · GLOSSARY AND WEIGHT HELPERS  [S6]
+#  The glossary entries themselves are in content.R.
+# ============================================================================
 
 # ---- Jargon glossary -------------------------------------------------
 # Wraps the first occurrence of a known acronym in a block of text with a
 # dotted-underline <abbr>, so hovering (or tapping, on touch devices that
 # support it) shows a plain-language definition right where the term first
 # appears, instead of sending someone to go look it up.
-GLOSSARY <- list(
-  "ENDS" = "Electronic Nicotine Delivery Systems \u2014 vapes, e-cigarettes, and similar devices.",
-  "T21"  = "Tobacco 21 \u2014 the law setting the minimum legal sales age for tobacco products at 21."
-)
 
 glossify <- function(text) {
   parts <- list(text)
@@ -490,6 +477,11 @@ spread_weights <- function(base, ids) {
   }
   rounded
 }
+
+# ============================================================================
+#  SECTION 7 · READING THE SCORES FILE  [S7]
+#  Loads prefilled ratings from scores_data1.xlsx / scores_data.xlsx.
+# ============================================================================
 
 ## ---- Backend scores file -------------------------------------------------
 ## Instead of a visible upload control, the app looks for a fixed .xlsx file
@@ -650,28 +642,33 @@ read_scores_file <- function(path) {
   }, error = function(e) list(error = conditionMessage(e)))
 }
 
+# ============================================================================
+#  SECTION 8 · THE STEPS  [S8]
+#  step_ids are internal names (do not translate). The visible step names
+#  (step_labels), the timeline and the pop-up messages are in content.R.
+# ============================================================================
+
 step_ids    <- c("intro", "example", "policy_desc", "criteria", "weights", "scoring", "results", "next_steps")
-step_labels <- c("Introduction", "Example use case", "Policy descriptions", "Criteria", "Weights", "Scoring", "Ranking", "What to do now")
 
-# The pop-up shown the first time someone moves on from the Criteria, Weights or
-# Scoring page. Keyed by the step they are moving TO.
-TRANSITION_MSG <- c(
-  weights = "Nice job! Next up: deciding how much each criterion matters.",
-  scoring = "Great! Only scoring left to go!",
-  results = "Well done! Now we can see how the policies compare!"
-)
 
-# "What you'll do next" timeline on the Introduction page. Each entry maps
-# to a real step, so clicking it jumps straight there.
-intro_timeline <- list(
-  list(step = "example",     label = "See how the tool works with a walkthrough example"),
-  list(step = "policy_desc", label = "Read the four policy options"),
-  list(step = "criteria",    label = "Choose which criteria matter in your state"),
-  list(step = "weights",     label = "Weigh those criteria by importance"),
-  list(step = "scoring",     label = "Score each policy, criterion by criterion"),
-  list(step = "results",     label = "Review the ranked results")
-)
 
+# ============================================================================
+#  SECTION 9 · BROWSER SCRIPTS  [S9]
+#  JavaScript for the print window, pop-ups, tabs and dropdown highlighting.
+#  Styles for them: www/components.css and www/scoring.css.
+# ============================================================================
+
+# Wording that the browser-side scripts need (print window buttons, pop-up messages).
+# The text itself is in content.R; this just hands it to the page as window.DST_TEXT.
+DST_TEXT_JS <- paste0("window.DST_TEXT = ", jsonlite::toJSON(list(
+  printPreview    = TXT$print_preview_title,
+  printButton     = TXT$print_button,
+  close           = TXT$print_close,
+  allGroupsDone   = TXT$cheer_all_groups_done,
+  groupDone       = TXT$cheer_group_done,
+  groupsLeftOne   = TXT$cheer_groups_left_one,
+  groupsLeftMany  = TXT$cheer_groups_left_many
+), auto_unbox = TRUE), ";")
 
 # ---- Print preview: client-side script + styles ---------------------------
 # DSTPrint.open(selector, autoPrint) copies the chosen section into a
@@ -682,6 +679,8 @@ intro_timeline <- list(
 DST_PRINT_JS <- "
 window.DSTPrint = (function() {
   var overlay = null;
+  // Wording comes from content.R (window.DST_TEXT); the second argument is a fallback.
+  function T(k, d) { return (window.DST_TEXT && window.DST_TEXT[k]) || d; }
   function mk(tag, cls, text) {
     var n = document.createElement(tag);
     if (cls) n.className = cls;
@@ -713,11 +712,11 @@ window.DSTPrint = (function() {
     overlay = mk('div');
     overlay.id = 'print-preview';
     var bar = mk('div', 'pp-toolbar no-print');
-    bar.appendChild(mk('span', 'pp-title', 'Print preview'));
-    var pbtn = mk('button', 'btn btn-light btn-sm', 'Print / save as PDF');
+    bar.appendChild(mk('span', 'pp-title', T('printPreview', 'Print preview')));
+    var pbtn = mk('button', 'btn btn-light btn-sm', T('printButton', 'Print / save as PDF'));
     pbtn.type = 'button';
     pbtn.onclick = function() { window.print(); };
-    var cbtn = mk('button', 'btn btn-outline-light btn-sm', 'Close');
+    var cbtn = mk('button', 'btn btn-outline-light btn-sm', T('close', 'Close'));
     cbtn.type = 'button';
     cbtn.onclick = close;
     bar.appendChild(pbtn);
@@ -760,271 +759,16 @@ window.DSTPrint = (function() {
 })();
 "
 
-DST_PRINT_CSS <- "
-.policy-report-details { margin-top: 12px; }
-.policy-report-details > summary {
-  cursor: pointer; font-weight: 600; color: #003594; padding: 6px 0;
-}
-.policy-report-details > summary:hover { text-decoration: underline; }
-
-.print-source-hidden { display: none; }
-.score-grid-scroll [data-group]:not([data-revealed='1']) { display: none; }
-.score-group-label { margin-top: 14px; scroll-margin-top: 70px; }
-
-/* Scoring: finished groups fade back (hover or focus brings them forward again); the current group stands out */
-.score-grid-scroll .group-done { opacity: 0.4; transition: opacity 0.3s; }
-.score-grid-scroll .group-done:hover, .score-grid-scroll .group-done:focus-within { opacity: 1; }
-.score-grid-scroll .score-row.group-current { background: rgba(255, 184, 28, 0.08); }
-.print-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0 16px; }
-
-#print-preview {
-  position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 2000;
-  background: rgba(15, 23, 42, 0.72); display: flex; flex-direction: column;
-}
-#print-preview .pp-toolbar {
-  display: flex; align-items: center; gap: 10px; padding: 10px 16px;
-  background: #00205B; color: #fff;
-}
-#print-preview .pp-title { font-weight: 600; margin-right: auto; }
-#print-preview .pp-scroll { flex: 1; overflow: auto; padding: 24px 12px; }
-#print-preview .pp-sheet {
-  background: #fff; color: #1f2937; max-width: 8.5in; margin: 0 auto;
-  padding: 0.5in; box-shadow: 0 6px 30px rgba(0, 0, 0, 0.35);
-}
-#print-preview .pp-card {
-  max-width: none !important; margin: 0 !important; padding: 0 !important;
-  border: 0 !important; box-shadow: none !important; background: transparent !important;
-}
-#print-preview summary { display: none; }
-#print-preview .pp-sheet.pp-flat { padding: 0; max-width: 940px; background: transparent; box-shadow: none; }
-
-.footer-nav .print-actions { margin: 0; justify-content: center; }
-.weights-actions { margin: 4px 0 12px; }
-
-/* Category colour line on the left edge of Weights and Scoring rows. The colour is set per row
-   (border-left-color); the rounded corners make the line curve in slightly at the top and bottom. */
-.accent-line { border-left: 4px solid transparent; border-radius: 8px; padding-left: 10px; }
-
-/* The start button on the Example use case page: bright, friendly, hard to miss */
-.btn.btn-start {
-  display: inline-flex; align-items: center; gap: 10px; padding: 12px 26px;
-  background: #FFB81C; color: #00205B; border: 0; border-radius: 999px;
-  font-size: 17px; font-weight: 700;
-  box-shadow: 0 6px 18px rgba(255, 184, 28, 0.45);
-  transition: transform 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
-  animation: start-glow 2.4s ease-in-out infinite;
-}
-.btn.btn-start:hover, .btn.btn-start:focus { background: #FFC83D; color: #00205B; transform: translateY(-2px) scale(1.04); box-shadow: 0 10px 26px rgba(255, 184, 28, 0.7); }
-.btn.btn-start:active { background: #F2AA0A; color: #00205B; transform: translateY(0) scale(0.98); }
-.btn.btn-start svg { width: 1.3em; height: 1.3em; animation: start-nudge 1.2s ease-in-out infinite; }
-@keyframes start-glow { 0%, 100% { box-shadow: 0 6px 18px rgba(255, 184, 28, 0.45); } 50% { box-shadow: 0 6px 28px rgba(255, 184, 28, 0.85); } }
-@keyframes start-nudge { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(4px); } }
-@media (prefers-reduced-motion: reduce) { .btn.btn-start, .btn.btn-start svg { animation: none; } }
-
-/* Progress wheel (top-right corner) and pop-up cheer */
-.progress-corner {
-  position: fixed; top: 12px; right: 16px; z-index: 1500; display: flex; flex-direction: column;
-  align-items: center; gap: 2px; background: #fff; border-radius: 14px; padding: 6px 10px 5px;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.15);
-}
-.progress-ring { width: 48px; height: 48px; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
-.progress-ring-inner {
-  width: 36px; height: 36px; border-radius: 50%; background: #fff; color: #00205B;
-  display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700;
-}
-.progress-caption { font-size: 11px; color: #475569; white-space: nowrap; }
-#dst-cheer {
-  position: fixed; left: 50%; top: 44%; z-index: 3000;
-  display: flex; flex-direction: column; align-items: center; gap: 14px;
-  min-width: 300px; max-width: min(84vw, 560px); padding: 30px 44px 34px; overflow: hidden; text-align: center;
-  background: #ffffff; color: #00205B; border-radius: 26px;
-  box-shadow: 0 24px 70px rgba(0, 32, 91, 0.35), 0 0 0 100vmax rgba(0, 32, 91, 0.14);
-  opacity: 0; pointer-events: none; transform: translate(-50%, -46%) scale(0.88);
-  transition: opacity 0.3s ease, transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-#dst-cheer.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
-#dst-cheer.show { pointer-events: auto; cursor: pointer; }
-#dst-cheer .cheer-close { position: absolute; top: 10px; right: 18px; font-size: 28px; line-height: 1; color: #94a3b8; }
-#dst-cheer:hover .cheer-close { color: #00205B; }
-#dst-cheer .cheer-icon {
-  display: grid; place-items: center; width: 60px; height: 60px; border-radius: 50%;
-  background: #FFB81C; color: #00205B; font-size: 30px; font-weight: 700;
-  box-shadow: 0 0 0 8px rgba(255, 184, 28, 0.25);
-}
-#dst-cheer.show .cheer-icon { animation: cheer-pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1); }
-#dst-cheer .cheer-text { font-size: 26px; font-weight: 700; line-height: 1.3; }
-#dst-cheer .cheer-timer { position: absolute; left: 0; bottom: 0; width: 100%; height: 5px; background: #FFB81C; transform-origin: left; transform: scaleX(0); }
-#dst-cheer.show .cheer-timer { animation: cheer-timer 2.8s linear forwards; }
-@keyframes cheer-pop { 0% { transform: scale(0.4); } 100% { transform: scale(1); } }
-@keyframes cheer-timer { from { transform: scaleX(1); } to { transform: scaleX(0); } }
-@media (max-width: 600px) { #dst-cheer { min-width: 0; padding: 22px 26px 26px; } #dst-cheer .cheer-text { font-size: 20px; } }
-.toc-step.locked { opacity: 0.45; cursor: not-allowed; }
-
-/* Policy descriptions page: the already have this policy question */
-.policy-have { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 12px; }
-.policy-have .form-group { margin-bottom: 0; }
-.policy-have-q { font-weight: 600; }
-.policy-card.policy-removed .pname, .policy-card.policy-removed .pdesc { opacity: 0.55; }
-.policy-removed-note { margin-top: 8px; font-size: 13px; font-style: italic; color: #8a5a00; }
-
-@media print { #dst-cheer, .progress-corner { display: none !important; } }
-
-@page { margin: 0.6in; }
-@media print {
-  /* Always print background colors (bars, badges, tinted boxes), even when the
-     print dialog's Background graphics option is off. */
-  *, *::before, *::after {
-    -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;
-  }
-  .no-print { display: none !important; }
-  .policy-report-details > summary { display: none; }
-  .policy-report-details > *:not(summary) { display: block !important; }
-  body.print-preview-open > *:not(#print-preview) { display: none !important; }
-  html, body { height: auto !important; overflow: visible !important; display: block !important; }
-  #print-preview { position: static; background: none; display: block; }
-  #print-preview .pp-toolbar { display: none !important; }
-  #print-preview .pp-scroll { overflow: visible; padding: 0; }
-  #print-preview .pp-sheet { max-width: none; padding: 0; box-shadow: none; }
-  #print-preview, #print-preview * {
-    -webkit-print-color-adjust: exact; print-color-adjust: exact;
-  }
-  #print-preview .policy-report-card { break-inside: avoid; }
-}
-"
-
-ONEPAGE_CSS <- "
-/* ---- One-page summary (scoped: everything starts with .onepage or .op-) ---- */
-.onepage { font-family: 'DM Sans', sans-serif; color: #193246; font-synthesis: none; page: onepage; }
-.onepage, .onepage * { box-sizing: border-box; }
-:where(.onepage) :is(h1, h2, p) { margin: 0; }
-.op-sheet { width: min(900px, 100%); min-height: 1165px; margin: 0 auto; padding: 44px 54px 34px; background: #fcfdfb; box-shadow: 0 18px 60px rgb(27 43 56 / 14%); }
-.op-header, .op-section-heading, .op-signal-head, .op-signal-row, .op-footer { display: flex; align-items: center; justify-content: space-between; }
-.op-header { padding-bottom: 17px; background: #ffffff; border-bottom: 1px solid #d3dcde; }
-.op-brand { display: flex; gap: 10px; align-items: center; }
-.op-brand-mark { display: grid; width: 30px; height: 30px; place-items: center; color: #ffffff; background: #1d596b; border-radius: 50%; }
-.op-brand-mark svg { width: 15px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.7; }
-.op-brand strong { color: #254b5e; font-size: 12.5px; letter-spacing: 0.11em; text-transform: uppercase; }
-.op-meta { display: grid; gap: 2px; text-align: right; }
-.op-meta span { color: #6e7e84; font-size: 11px; }
-.op-meta strong { color: #52666f; font-size: 12px; }
-.op-hero { padding: 27px 0 24px; }
-.op-eyebrow { margin: 0 0 7px; color: #9a6a1a; font-size: 11px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; }
-.onepage h1 { max-width: 610px; color: #12364a; font-family: 'Newsreader', serif; font-size: 34px; font-weight: 600; letter-spacing: -0.018em; line-height: 1.03; }
-.op-lede { max-width: 660px; margin-top: 10px; color: #55646c; font-size: 13.5px; line-height: 1.5; }
-.op-lede strong { color: #304d5b; }
-.op-comparison { padding: 22px 24px 18px; background: #ffffff; border: 1px solid rgb(244, 223, 177); }
-.op-section-heading { align-items: flex-end; }
-.op-section-heading h2, .op-discussion h2 { color: #173b4e; font-family: 'Newsreader', serif; font-size: 22px; font-weight: 600; line-height: 1; }
-.op-maximum { color: #6c797e; font-size: 11px; }
-.op-chart { margin-top: 17px; }
-.op-bar-row { display: grid; grid-template-columns: 28px 152px 1fr 46px; gap: 10px; align-items: center; min-height: 34px; }
-.op-rank { display: grid; width: 23px; height: 23px; place-items: center; color: #486776; background: #dce7eb; border-radius: 50%; font-size: 11px; font-weight: 700; }
-.op-rank-1 { color: #ffffff; background: #276e8d; }
-.op-bar-name { color: #314b59; font-size: 12.5px; font-weight: 600; }
-.op-bar-track { height: 13px; overflow: hidden; background: #e1e6e4; border-radius: 2px; }
-.op-bar-stack { display: flex; height: 100%; }
-.op-bar-segment + .op-bar-segment { border-left: 1px solid #ffffff; }
-.op-data { background: #1f5fa8; }
-.op-process { background: #c18a19; }
-.op-support { background: #8c2857; }
-.op-bar-score { color: #244352; font-family: 'Newsreader', serif; font-size: 18px; font-weight: 600; text-align: right; }
-.op-axis { display: flex; justify-content: space-between; margin: 2px 56px 0 200px; color: #76838a; font-size: 10.5px; }
-.op-legend { display: flex; gap: 20px; margin: 12px 0 0 190px; color: #55646c; font-size: 11px; }
-.op-legend span { display: inline-flex; gap: 5px; align-items: center; }
-.op-legend i { width: 10px; height: 10px; border-radius: 2px; }
-.op-signals { margin-top: 24px; }
-.op-signals-heading > p { color: #6c797e; font-size: 11px; }
-.op-signal-table { margin-top: 12px; border-top: 1px solid #cdd7d9; }
-.op-signal-head, .op-signal-row { display: grid; grid-template-columns: 1.05fr 1.2fr 1.2fr; }
-.op-signal-head { min-height: 31px; color: #6c797f; font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
-.op-signal-head span, .op-signal-row > div { padding: 6px 13px; }
-.op-signal-head span:first-child, .op-signal-row > div:first-child { padding-left: 4px; }
-.op-signal-row { min-height: 61px; border-top: 1px solid #e0e5e5; }
-.op-signal-row > div + div { border-left: 1px solid #e3e7e7; }
-.op-policy-cell { display: flex; gap: 9px; align-items: center; }
-.op-policy-cell strong { color: #314d5b; font-size: 12.5px; }
-.op-signal-list { display: flex; gap: 8px; align-items: center; }
-.op-signal-list > div { display: grid; gap: 4px; color: #44565f; font-size: 11.5px; }
-.op-signal-icon { display: grid; width: 19px; height: 19px; flex: 0 0 auto; place-items: center; border-radius: 50%; }
-.op-signal-icon svg { width: 11px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.8; }
-.op-signal-icon.op-positive { color: #3d7968; background: #e7f1ed; }
-.op-signal-icon.op-caution { color: #a06d18; background: #f6ecd9; }
-.op-discussion { display: grid; grid-template-columns: 220px 1fr; gap: 25px; align-items: center; margin-top: 24px; padding: 17px 20px; background: #f5efe4; border-left: 3px solid #bd8a30; }
-.op-discussion-intro { display: flex; gap: 12px; align-items: center; }
-.op-discussion-number { display: grid; width: 36px; height: 36px; flex: 0 0 auto; place-items: center; color: #ffffff; background: #b98327; border-radius: 50%; font-family: 'Newsreader', serif; font-size: 19px; }
-.op-discussion h2 { font-size: 18px; }
-.op-discussion ol { display: grid; gap: 7px; margin: 0; padding-left: 19px; color: #474f51; font-size: 11.5px; line-height: 1.35; }
-.op-discussion li::marker { color: #9d711f; font-weight: 700; }
-.op-footer { gap: 35px; align-items: flex-end; margin-top: 23px; padding-top: 13px; color: #7a878c; border-top: 1px solid #d7dede; }
-.op-footer p { max-width: 640px; font-size: 10px; line-height: 1.45; }
-.op-footer strong { color: #556a74; }
-.op-footer > span { flex: 0 0 auto; font-size: 9.5px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; }
-
-/* Printing: a named page so only this sheet is full-bleed letter size */
-@page onepage { size: letter portrait; margin: 0; }
-@media print {
-  .op-sheet { width: 100%; min-height: 0; padding: 0.1in 0.2in; box-shadow: none; }
-  @supports (page: onepage) {
-    .op-sheet { width: 8.5in; min-height: 11in; padding: 0.42in 0.52in 0.3in; }
-    .op-hero { padding: 20px 0 16px; }
-    .op-signals, .op-discussion { margin-top: 16px; }
-    .op-footer { margin-top: 16px; }
-  }
-}
-"
-
-SG_CSS <- "
-/* ---- Scoring page tabs and cards: everything starts with sg- ---- */
-.sg-root { --sg-line: #dfe5ec; color: #12253f; margin-top: 4px; }
-.sg-root *, .sg-root *::before, .sg-root *::after { box-sizing: border-box; }
-.sg-kicker { display: block; margin-bottom: 5px; color: #3971b6; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.13em; text-transform: uppercase; }
-.sg-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin-bottom: 14px; padding: 6px; border: 1px solid var(--sg-line); border-radius: 14px; background: rgba(255, 255, 255, 0.76); }
-.sg-tab { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 11px; padding: 12px 14px; border: 0; border-radius: 10px; color: #66788f; text-align: left; background: transparent; }
-.sg-tab:hover:not(.locked) { background: #f4f7fa; }
-.sg-tab.active { color: #14365f; background: #e9f1fb; box-shadow: inset 0 0 0 1px #d7e5f5; }
-.sg-tab.locked { opacity: 0.5; cursor: not-allowed; }
-.sg-tab-num, .sg-tab-check { display: grid; place-items: center; border-radius: 50%; }
-.sg-tab-num { width: 32px; height: 32px; border: 1px solid #cdd8e5; font-size: 0.88rem; font-weight: 700; }
-.sg-tab.active .sg-tab-num { border-color: #2e70ba; color: #fff; background: #2e70ba; }
-.sg-tab strong, .sg-tab small { display: block; }
-.sg-tab strong { font-size: 0.98rem; }
-.sg-tab small { margin-top: 2px; color: #7d8da0; font-size: 0.8rem; }
-.sg-tab-check { display: none; width: 23px; height: 23px; color: #fff; font-size: 0.82rem; background: #4c9a87; }
-.sg-tab.done .sg-tab-check { display: grid; }
-.sg-panel { padding: 24px; border: 1px solid var(--sg-line); border-radius: 16px; background: #fff; box-shadow: 0 10px 28px rgba(29, 52, 80, 0.06); }
-.sg-panel[hidden] { display: none; }
-.sg-panel-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; padding-bottom: 18px; border-bottom: 1px solid #e3e8ee; }
-.sg-panel-head h2 { margin: 4px 0 3px; color: #163454; font-size: 1.7rem; letter-spacing: -0.03em; }
-.sg-panel-head p { margin: 0; color: #6b7b8f; font-size: 0.92rem; }
-.sg-panel-note { color: #657588; font-size: 0.8rem; text-align: right; }
-.sg-card-list { display: flex; flex-direction: column; gap: 13px; margin-top: 18px; }
-.sg-card { display: grid; grid-template-columns: minmax(220px, 0.7fr) minmax(420px, 2fr); overflow: hidden; border: 1px solid var(--sg-line); border-left: 4px solid #c9d3df; border-radius: 12px; background: #fff; }
-.sg-card-info { display: flex; flex-direction: column; justify-content: center; padding: 16px 17px; border-right: 1px solid var(--sg-line); }
-.sg-card-title { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
-.sg-card-title h3 { margin: 0; color: #263d58; font-size: 1.02rem; font-weight: 600; line-height: 1.35; }
-.sg-weight { flex: 0 0 auto; padding: 5px 9px; border-radius: 6px; color: #88641c; font-size: 0.76rem; font-weight: 700; background: #fff3d3; }
-.sg-selects { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; align-items: end; padding: 14px 16px; }
-.sg-select-label { margin-bottom: 4px; color: #5f6f84; font-size: 0.84rem; font-weight: 600; }
-.sg-select-cell .form-group { margin-bottom: 0; }
-.sg-select-cell.sg-blank .selectize-input { border-color: #FFB81C; background: #fffbf0; box-shadow: 0 0 0 2px rgba(255, 184, 28, 0.3); }
-.sg-foot { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; margin-top: 22px; }
-.sg-foot > span { color: #738294; font-size: 0.86rem; }
-.sg-foot .btn { font-size: 0.92rem; font-weight: 600; }
-.sg-foot .sg-next { justify-self: end; }
-.sg-foot .sg-next.ready { animation: start-glow 2.4s ease-in-out infinite; }
-@media (max-width: 1000px) {
-  .sg-card { grid-template-columns: 1fr; }
-  .sg-card-info { border-right: 0; border-bottom: 1px solid var(--sg-line); }
-  .sg-tabs { grid-auto-flow: row; }
-  .sg-panel-head { display: block; }
-  .sg-panel-note { margin-top: 12px; text-align: left; }
-}
-"
+# ============================================================================
+#  SECTION 10 · THE PAGE FRAME (UI)  [S10]
+#  Loads the style sheets from www/, the scripts, and the sidebar.
+# ============================================================================
 
 ui <- page_fillable(
   theme = bs_theme(version = 5, primary = "#003594", base_font = font_google("Inter")),
   tags$head(
     tags$link(rel = "stylesheet", type = "text/css", href = "www/styles.css"),
+    tags$script(HTML(DST_TEXT_JS)),
     tags$script(HTML(DST_PRINT_JS)),
     tags$script(HTML("
       // Policy page: grey out a policy and show its note as soon as 'Yes' is picked.
@@ -1043,9 +787,9 @@ ui <- page_fillable(
     tags$link(rel = "stylesheet",
               href = paste0("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&",
                             "family=Newsreader:opsz,wght@6..72,600&display=swap")),
-    tags$style(HTML(DST_PRINT_CSS)),
-    tags$style(HTML(ONEPAGE_CSS)),
-    tags$style(HTML(SG_CSS)),
+    tags$link(rel = "stylesheet", type = "text/css", href = "www/components.css"),
+    tags$link(rel = "stylesheet", type = "text/css", href = "www/one-page-summary.css"),
+    tags$link(rel = "stylesheet", type = "text/css", href = "www/scoring.css"),
     tags$script(HTML("
       // Scoring page: show the criteria one group at a time (Data and evidence,
       // Logistical/process, ...). A group appears once every row in the groups above
@@ -1121,9 +865,11 @@ ui <- page_fillable(
         if (window.DSTDoneCount !== undefined && doneCount > window.DSTDoneCount && doneCount > 0) {
           var name = tabs[doneCount - 1].querySelector('strong').textContent;
           var left = panels.length - doneCount;
+          var T = window.DST_TEXT || {};
           window.dstCheer(left === 0
-            ? 'All groups rated. Great work, you are ready for the ranking!'
-            : 'Nice work! ' + name + ' is done. ' + left + (left === 1 ? ' group' : ' groups') + ' to go.');
+            ? T.allGroupsDone
+            : T.groupDone.replace('{group}', name).replace('{left}',
+                left === 1 ? T.groupsLeftOne : T.groupsLeftMany.replace('{n}', left)));
           // Then move on to the next group, if the person is still looking at the one they just finished.
           if (left > 0 && window.DSTActive === doneCount - 1) {
             var target = doneCount;
@@ -1191,22 +937,28 @@ ui <- page_fillable(
       title = div(class = "sidebar-brand",
                   div(class = "sidebar-logo-wrap",
                       tags$img(src = "www/pitt_logo.png", class = "sidebar-logo",
-                               alt = "University of Pittsburgh",
+                               alt = TXT$logo_alt,
                                onerror = "this.parentElement.style.display='none'")),
-                  div(class = "sidebar-title-text", "Tobacco Policy DST")
+                  div(class = "sidebar-title-text", TXT$app_title)
       ),
       width = 250,
       bg = "#00205B",
       fg = "#DCE6F5",
       uiOutput("toc"),
       div(class = "sidebar-reset-wrap",
-          actionButton("reset_app", tagList(bs_icon("arrow-counterclockwise"), "Reset to defaults"),
+          actionButton("reset_app", tagList(bs_icon("arrow-counterclockwise"), TXT$sidebar_reset),
                        class = "btn-reset-sidebar"))
     ),
     uiOutput("progress_ring"),
     uiOutput("main_content")
   )
 )
+
+# ============================================================================
+#  SECTION 11 · THE SERVER  [S11]
+#  What happens when people click. In order: reset buttons, progress wheel, sidebar,
+#  remembered answers, navigation rules, scoring math, then each page.
+# ============================================================================
 
 server <- function(input, output, session) {
   
@@ -1226,16 +978,19 @@ server <- function(input, output, session) {
   # (Navigation observers live below, after included_criteria and
   # missing_scores are defined, because go_to() depends on them.)
   
+  # ---------------------------------------------------------------
+  #  [S11] RESET BUTTONS
+  # ---------------------------------------------------------------
   # Reset to defaults: confirm first, since this clears any criteria
   # selections, weights, and scores the person has changed, then reload
   # the whole session so every input goes back to its starting state.
   observeEvent(input$reset_app, {
     showModal(modalDialog(
-      title = "Reset to defaults?",
-      "This clears any criteria selections, weights, and scores you've changed, and starts the tool over from the beginning.",
+      title = TXT$modal_reset_title,
+      TXT$modal_reset_body,
       footer = tagList(
-        modalButton("Cancel"),
-        actionButton("reset_confirm", "Reset", class = "btn-primary")
+        modalButton(TXT$btn_cancel),
+        actionButton("reset_confirm", TXT$btn_reset, class = "btn-primary")
       )
     ))
   })
@@ -1249,11 +1004,11 @@ server <- function(input, output, session) {
   # criteria choices and scores are not touched.
   observeEvent(input$reset_weights, {
     showModal(modalDialog(
-      title = "Reset weights to defaults?",
-      "This puts every weight back to its starting value. Your criteria choices and scores aren't affected.",
+      title = TXT$modal_reset_weights_title,
+      TXT$modal_reset_weights_body,
       footer = tagList(
-        modalButton("Cancel"),
-        actionButton("reset_weights_confirm", "Reset weights", class = "btn-primary")
+        modalButton(TXT$btn_cancel),
+        actionButton("reset_weights_confirm", TXT$btn_reset_weights, class = "btn-primary")
       )
     ))
   })
@@ -1269,6 +1024,9 @@ server <- function(input, output, session) {
     weights_ids(ids)
   })
   
+  # ---------------------------------------------------------------
+  #  [S11] PROGRESS WHEEL AND SIDEBAR
+  # ---------------------------------------------------------------
   # Progress wheel in the top-right corner: how far through the tool this person has
   # got. The early pages count once you've moved past them (so going back doesn't
   # lower it), and each finished Scoring row adds to it.
@@ -1285,9 +1043,9 @@ server <- function(input, output, session) {
     }
     pct <- round(100 * (min(furthest() - 1L, n_pre) + rows_done) / (n_pre + length(ids)))
     cur <- match(current_step(), step_ids)
-    label <- if (cur == 1) "Let's start" else sprintf("Step %d of %d", cur - 1, n - 1)
+    label <- if (cur == 1) TXT$progress_start else sprintf(TXT$progress_step, cur - 1, n - 1)
     div(class = "progress-corner",
-        title = sprintf("%s \u2014 %d%% of the way through", label, pct),
+        title = sprintf(TXT$progress_tooltip, label, pct),
         div(class = "progress-ring",
             style = sprintf("background: conic-gradient(#FFB81C %d%%, #E5E7EB 0);", pct),
             div(class = "progress-ring-inner",
@@ -1314,6 +1072,9 @@ server <- function(input, output, session) {
     }))
   })
   
+  # ---------------------------------------------------------------
+  #  [S11] ANSWERS TO "DOES YOUR STATE ALREADY HAVE THIS POLICY?"
+  # ---------------------------------------------------------------
   # "Does your state already have this policy?" answers (Yes/No per policy).
   # Kept here (not just in the radio buttons) so the answers survive moving
   # between pages. Policies answered "Yes" are left out of the comparison.
@@ -1330,6 +1091,9 @@ server <- function(input, output, session) {
     policies$id[vapply(policies$id, function(pid) !identical(have_policy[[pid]], "Yes"), logical(1))]
   })
   
+  # ---------------------------------------------------------------
+  #  [S11] REMEMBERED ANSWERS (criteria, weights, ratings)
+  # ---------------------------------------------------------------
   # ---- Remember what has been filled in --------------------------------
   # Every page that has something to fill in (criteria switches, weights, scoring
   # ratings) is re-drawn from scratch when you move between pages, which would
@@ -1402,22 +1166,25 @@ server <- function(input, output, session) {
     grid[blank, , drop = FALSE]
   })
   
+  # ---------------------------------------------------------------
+  #  [S11] NAVIGATION RULES
+  # ---------------------------------------------------------------
   # All navigation goes through here. Anything at or past the Ranking step
   # is blocked while scores are missing; the person is sent to Scoring
   # with a message instead.
   go_to <- function(target, via_next = FALSE) {
     target_idx <- match(target, step_ids)
     if (target_idx > furthest() + 1L || (target_idx == furthest() + 1L && !via_next)) {
-      showNotification("Please work through the steps in order \u2014 use Next to continue.",
+      showNotification(TXT$skip_notice,
                        type = "message", duration = 4)
       return(invisible(FALSE))
     }
     if (match(target, step_ids) >= match("scoring", step_ids) && length(included_policies()) == 0) {
       current_step("policy_desc")
       showModal(modalDialog(
-        title = "No policies left to compare",
-        "Every policy is marked as already in place in your state, so there is nothing left to score or rank. Change at least one answer to \"No\" to continue.",
-        easyClose = TRUE, footer = modalButton("OK")
+        title = TXT$no_policies_title,
+        TXT$no_policies_body,
+        easyClose = TRUE, footer = modalButton(TXT$btn_ok)
       ))
       return(invisible(FALSE))
     }
@@ -1426,10 +1193,9 @@ server <- function(input, output, session) {
       if (n_missing > 0) {
         current_step("scoring")
         showModal(modalDialog(
-          title = "Some scores are still missing",
-          sprintf("%d rating%s still blank. Every policy needs a rating on every selected criterion before you can see the ranking.",
-                  n_missing, if (n_missing == 1) " is" else "s are"),
-          easyClose = TRUE, footer = modalButton("OK")
+          title = TXT$missing_modal_title,
+          if (n_missing == 1) TXT$missing_modal_one else sprintf(TXT$missing_modal_many, n_missing),
+          easyClose = TRUE, footer = modalButton(TXT$btn_ok)
         ))
         return(invisible(FALSE))
       }
@@ -1457,6 +1223,9 @@ server <- function(input, output, session) {
     sum(weights_now(included_criteria()))
   })
   
+  # ---------------------------------------------------------------
+  #  [S11] SCORING MATH HOOK-UP (results)
+  # ---------------------------------------------------------------
   # ---- results(): gathers this session's inputs (which criteria are
   # included, their weights, and every policy's ratings) and hands them to
   # compute_scores() -- the actual scoring math lives there, up in the
@@ -1479,6 +1248,9 @@ server <- function(input, output, session) {
     }))
   })
   
+  # ---------------------------------------------------------------
+  #  [S11] PREFILLED SCORES
+  # ---------------------------------------------------------------
   # ---- Backend scores load (no user-facing upload UI) -----------------
   # Reads the scores file (see pick_scores_file) once per session at startup. If the file is
   # missing or fails to parse, uploaded_scores stays empty and every
@@ -1508,6 +1280,9 @@ server <- function(input, output, session) {
   
   # ---------------------------------------------------------------------
   
+  # ---------------------------------------------------------------
+  #  [S11] WEIGHTS PAGE PIECES
+  # ---------------------------------------------------------------
   output$weight_sliders <- renderUI({
     ids <- included_criteria()
     defaults <- start_weights(ids)   # saved weights if there are any, else the starting weights
@@ -1542,9 +1317,9 @@ server <- function(input, output, session) {
     }
     
     header <- fluidRow(
-      column(6, div(class = "cat-label", "Criterion")),
-      column(4, div(class = "cat-label", "Weight Slider")),
-      column(2, div(class = "cat-label", "Weight Value"))
+      column(6, div(class = "cat-label", TXT$weights_col_criterion)),
+      column(4, div(class = "cat-label", TXT$weights_col_slider)),
+      column(2, div(class = "cat-label", TXT$weights_col_value))
     )
     rows <- list()
     current_cat <- NULL
@@ -1573,29 +1348,32 @@ server <- function(input, output, session) {
     diff  <- 100 - total
     ok <- isTRUE(diff == 0)
     status <- if (ok) {
-      "\u2014 balanced"
+      TXT$weights_balanced
     } else if (diff > 0) {
-      sprintf("\u2014 %d point%s left to allocate", diff, if (diff == 1) "" else "s")
+      if (diff == 1) TXT$weights_left_one else sprintf(TXT$weights_left_many, diff)
     } else {
-      sprintf("\u2014 %d point%s over, take some back to balance", abs(diff), if (abs(diff) == 1) "" else "s")
+      if (abs(diff) == 1) TXT$weights_over_one else sprintf(TXT$weights_over_many, abs(diff))
     }
     div(class = paste("total-box", if (ok) "ok" else "warn", "total-box-sticky"),
-        sprintf("Total: %s / 100 %s", total, status))
+        sprintf(TXT$weights_total_line, total, status))
   })
   
+  # ---------------------------------------------------------------
+  #  [S11] SCORING PAGE PIECES
+  # ---------------------------------------------------------------
   output$scoring_status <- renderUI({
     n <- nrow(missing_scores())
     if (n == 0) {
-      div(class = "dst-hint", bs_icon("check-circle-fill"), " All scores filled in \u2014 you're ready for the ranking.")
+      div(class = "dst-hint", bs_icon("check-circle-fill"), paste0(" ", TXT$scoring_all_filled))
     } else {
       div(class = "report-summary-note", bs_icon("exclamation-diamond-fill"),
-          sprintf("%d rating%s still needed before you can continue.", n, if (n == 1) "" else "s"))
+          if (n == 1) TXT$scoring_missing_one else sprintf(TXT$scoring_missing_many, n))
     }
   })
   
   output$scoring_grid <- renderUI({
     ids <- included_criteria()
-    if (length(ids) == 0) return(div(class = "dst-hint", "No criteria selected \u2014 go back and check at least one criterion."))
+    if (length(ids) == 0) return(div(class = "dst-hint", TXT$scoring_no_criteria))
     
     weights <- weights_now(ids)
     names(weights) <- ids
@@ -1637,7 +1415,7 @@ server <- function(input, output, session) {
                   class = paste("sg-tab", if (gi == active_i) "active", if (group_done[[gi]]) "done", if (locked) "locked"),
                   `data-group` = gi, `aria-disabled` = if (locked) "true" else "false",
                   span(class = "sg-tab-num", gi),
-                  span(strong(cat_name), tags$small(sprintf("%d criteri%s", n_crit, if (n_crit == 1) "on" else "a"))),
+                  span(strong(cat_name), tags$small(if (n_crit == 1) TXT$criteria_count_one else sprintf(TXT$criteria_count_many, n_crit))),
                   span(class = "sg-tab-check", HTML("&#10003;")))
     }))
     
@@ -1647,18 +1425,18 @@ server <- function(input, output, session) {
       tags$section(
         class = "sg-panel", `data-group` = gi, hidden = if (gi != active_i) NA,
         div(class = "sg-panel-head",
-            div(span(class = "sg-kicker", sprintf("Group %d of %d", gi, n_groups)),
+            div(span(class = "sg-kicker", sprintf(TXT$group_of, gi, n_groups)),
                 h2(cat_name), p(SG_GROUP_TEXT[[cat_name]])),
-            div(class = "sg-panel-note", "Rate every policy on every criterion to finish this group.")),
+            div(class = "sg-panel-note", TXT$group_note)),
         div(class = "sg-card-list", lapply(groups[[gi]], function(cid) {
           vals <- vapply(pols, function(pid) cell_val(cid, pid), character(1))
           sg_select_card(cid, pols, vals, weights[[cid]], accent)
         })),
         div(class = "sg-foot",
-            if (gi > 1) tags$button(type = "button", class = "btn btn-link sg-prev", "Previous group") else div(),
-            span(sprintf("Group %d of %d", gi, n_groups)),
+            if (gi > 1) tags$button(type = "button", class = "btn btn-link sg-prev", TXT$group_prev) else div(),
+            span(sprintf(TXT$group_of, gi, n_groups)),
             if (gi < n_groups) tags$button(type = "button", class = "btn btn-primary sg-next",
-                                           disabled = if (!group_done[[gi]]) NA, "Next group") else div())
+                                           disabled = if (!group_done[[gi]]) NA, TXT$group_next) else div())
       )
     })
     
@@ -1668,6 +1446,9 @@ server <- function(input, output, session) {
           active_i - 1L))))
   })
   
+  # ---------------------------------------------------------------
+  #  [S11] ONE-PAGE SUMMARY OUTPUT
+  # ---------------------------------------------------------------
   # One-page summary (see op_summary above). It sits in a hidden container on the
   # Ranking page; the "One-page summary" button copies it into the preview window.
   output$onepage_summary <- renderUI({
@@ -1679,6 +1460,9 @@ server <- function(input, output, session) {
   })
   outputOptions(output, "onepage_summary", suspendWhenHidden = FALSE)
   
+  # ---------------------------------------------------------------
+  #  [S11] RANKING PAGE PIECES (summary box, policy cards, chart)
+  # ---------------------------------------------------------------
   output$report_summary <- renderUI({
     contrib <- results()
     if (is.null(contrib)) return(NULL)
@@ -1696,9 +1480,9 @@ server <- function(input, output, session) {
     top_seg$eff_score <- effective_score(top_seg$raw_score, top_seg$is_reverse)
     top_drivers <- head(top_seg$cname[top_seg$eff_score >= 2], 2)
     
-    headline <- sprintf("%s scored highest with %.2f out of %d points%s.",
+    headline <- sprintf(TXT$report_top,
                         totals$policy_name[1], totals$weighted_contribution[1], MAX_POSSIBLE,
-                        if (length(top_drivers) > 0) sprintf(", driven mainly by %s", paste(top_drivers, collapse = " and ")) else "")
+                        if (length(top_drivers) > 0) sprintf(TXT$report_top_drivers, paste(top_drivers, collapse = TXT$join_and)) else "")
     
     if (n_policies > 1) {
       low_pid <- totals$policy_id[n_policies]
@@ -1708,9 +1492,9 @@ server <- function(input, output, session) {
       low_seg$eff_score <- effective_score(low_seg$raw_score, low_seg$is_reverse)
       low_drags <- head(low_seg$cname[low_seg$eff_score == 1], 2)
       
-      headline <- paste0(headline, sprintf(" %s scored lowest with %.2f out of %d points%s.",
+      headline <- paste0(headline, sprintf(paste0(" ", TXT$report_low),
                                            totals$policy_name[n_policies], totals$weighted_contribution[n_policies], MAX_POSSIBLE,
-                                           if (length(low_drags) > 0) sprintf(", held back by %s", paste(low_drags, collapse = " and ")) else ""))
+                                           if (length(low_drags) > 0) sprintf(TXT$report_low_drags, paste(low_drags, collapse = TXT$join_and)) else ""))
     }
     
     # Flag it when the top score(s) are close enough that "highest" shouldn't
@@ -1723,11 +1507,11 @@ server <- function(input, output, session) {
       if (gap <= 0.15) {
         tied_names <- totals$policy_name[totals$weighted_contribution >= best - 0.15]
         closeness_note <- if (round(gap, 2) == 0) {
-          sprintf("%s are essentially tied \u2014 treat this as a close call, not a clear winner.",
-                  paste(tied_names, collapse = " and "))
+          sprintf(TXT$report_tied,
+                  paste(tied_names, collapse = TXT$join_and))
         } else {
-          sprintf("%s are within %.2f points of each other \u2014 treat this as a close call, not a clear winner.",
-                  paste(tied_names, collapse = " and "), gap)
+          sprintf(TXT$report_close,
+                  paste(tied_names, collapse = TXT$join_and), gap)
         }
       }
     }
@@ -1738,23 +1522,23 @@ server <- function(input, output, session) {
     ids <- included_criteria()
     excluded_names <- criteria$name[!(criteria$id %in% ids)]
     inclusion_note <- if (length(excluded_names) == 0) {
-      sprintf("This comparison used all %d available criteria.", nrow(criteria))
+      sprintf(TXT$report_used_all, nrow(criteria))
     } else {
-      sprintf("This comparison used %d of %d available criteria; %s %s not included.",
+      sprintf(TXT$report_used_some,
               length(ids), nrow(criteria), paste(excluded_names, collapse = ", "),
-              if (length(excluded_names) == 1) "was" else "were")
+              if (length(excluded_names) == 1) TXT$was else TXT$were)
     }
     
     # Same idea for policies: say which ones were left out because the state
     # already has them.
     left_out <- policies$name[!(policies$id %in% included_policies())]
     policy_note <- if (length(left_out) > 0) {
-      sprintf("Not compared because your state already has %s: %s.",
-              if (length(left_out) == 1) "it" else "them", paste(left_out, collapse = ", "))
+      sprintf(TXT$left_out_note,
+              if (length(left_out) == 1) TXT$left_out_it else TXT$left_out_them, paste(left_out, collapse = ", "))
     }
     
     div(class = "report-summary",
-        div(class = "report-summary-title", "At a glance"),
+        div(class = "report-summary-title", TXT$at_a_glance),
         p(class = "report-summary-headline", headline),
         if (!is.null(closeness_note))
           div(class = "report-summary-note", bs_icon("exclamation-diamond-fill"), closeness_note),
@@ -1794,9 +1578,9 @@ server <- function(input, output, session) {
       
       describe_item <- function(j) {
         if (seg$is_reverse[j]) {
-          sprintf("%s \u2014 rated %s (lower is the better outcome here)", seg$cname[j], seg$label[j])
+          sprintf(TXT$card_item_reverse, seg$cname[j], seg$label[j])
         } else {
-          sprintf("%s \u2014 rated %s", seg$cname[j], seg$label[j])
+          sprintf(TXT$card_item, seg$cname[j], seg$label[j])
         }
       }
       
@@ -1812,13 +1596,13 @@ server <- function(input, output, session) {
       neutral_idx <- neutral_idx[order(-seg$weight_pct[neutral_idx])]
       
       boost_items <- if (length(boost_idx) > 0) lapply(boost_idx, function(j) tags$li(describe_item(j))) else
-        list(tags$li(class = "driver-empty", "Nothing rated Medium or High yet."))
+        list(tags$li(class = "driver-empty", TXT$card_nothing_boost))
       drag_items <- if (length(drag_idx) > 0) lapply(drag_idx, function(j) tags$li(describe_item(j))) else
-        list(tags$li(class = "driver-empty", "Nothing rated Low \u2014 no clear weak spots."))
+        list(tags$li(class = "driver-empty", TXT$card_nothing_drag))
       neutral_items <- if (length(neutral_idx) > 0) lapply(neutral_idx, function(j) tags$li(describe_item(j))) else NULL
       
-      lead <- sprintf("%s ranked #%d of %d%s.",
-                      pname, rank, n_policies, if (tied) " (tied)" else "")
+      lead <- sprintf(TXT$card_lead,
+                      pname, rank, n_policies, if (tied) paste0(" ", TXT$card_tied) else "")
       
       table_rows <- lapply(seq_len(nrow(seg)), function(j) {
         cid <- seg$criterion_id[j]
@@ -1827,7 +1611,7 @@ server <- function(input, output, session) {
                   span(class = "legend-dot", style = sprintf("background:%s;", crit_colors[[cid]])),
                   seg$cname[j]),
           tags$td(class = "pr-td-rating", seg$label[j]),
-          tags$td(class = "pr-td-weight", sprintf("%.0f pts", seg$weight_pct[j])),
+          tags$td(class = "pr-td-weight", sprintf(TXT$table_pts, seg$weight_pct[j])),
           tags$td(class = "pr-td-contrib", sprintf("%.2f", seg$weighted_contribution[j]))
         )
       })
@@ -1843,21 +1627,21 @@ server <- function(input, output, session) {
           p(class = "policy-report-lead", lead),
           div(class = "driver-grid",
               div(class = "driver-box boost",
-                  div(class = "driver-box-title", bs_icon("arrow-up-circle-fill"), "What boosted this score"),
+                  div(class = "driver-box-title", bs_icon("arrow-up-circle-fill"), TXT$card_boost_title),
                   tags$ul(class = "driver-list", boost_items)),
               div(class = "driver-box drag",
-                  div(class = "driver-box-title", bs_icon("arrow-down-circle-fill"), "What pulled it down"),
+                  div(class = "driver-box-title", bs_icon("arrow-down-circle-fill"), TXT$card_drag_title),
                   tags$ul(class = "driver-list", drag_items)),
               if (!is.null(neutral_items))
                 div(class = "driver-box neutral",
-                    div(class = "driver-box-title", bs_icon("dash-circle-fill"), "Not currently a factor"),
+                    div(class = "driver-box-title", bs_icon("dash-circle-fill"), TXT$card_neutral_title),
                     tags$ul(class = "driver-list", neutral_items))
           ),
           tags$details(class = "policy-report-details",
-                       tags$summary("Show criterion-by-criterion breakdown"),
+                       tags$summary(TXT$card_breakdown),
                        tags$table(class = "policy-report-table",
                                   tags$thead(tags$tr(
-                                    tags$th("Criterion"), tags$th("Rating"), tags$th("Weight (of 100)"), tags$th("Contribution")
+                                    tags$th(TXT$table_col_criterion), tags$th(TXT$table_col_rating), tags$th(TXT$table_col_weight), tags$th(TXT$table_col_contribution)
                                   )),
                                   tags$tbody(table_rows)
                        )
@@ -1871,7 +1655,7 @@ server <- function(input, output, session) {
   output$results_board <- renderUI({
     contrib <- results()
     if (is.null(contrib)) {
-      return(div(class = "dst-hint", "Set your criteria, weights, and scores first to see a ranking."))
+      return(div(class = "dst-hint", TXT$results_empty))
     }
     
     totals <- aggregate(weighted_contribution ~ policy_id, contrib, sum)
@@ -1922,7 +1706,7 @@ server <- function(input, output, session) {
                       style = sprintf("width:%.3f%%;", pct), segs_html)
               ),
               div(class = "rank-sub",
-                  sprintf("%.2f out of a possible %d points", total, MAX_POSSIBLE)),
+                  sprintf(TXT$results_bar_sub, total, MAX_POSSIBLE)),
               div(id = cap_id, class = "rank-seg-caption")
           )
       )
@@ -1931,7 +1715,7 @@ server <- function(input, output, session) {
     axis <- div(class = "rank-axis",
                 div(class = "spacer"),
                 div(class = "rank-axis-labels",
-                    span("0"), span("1"), span("2"), span("3 (highest possible score)"))
+                    span("0"), span("1"), span("2"), span(TXT$results_axis_max))
     )
     
     legend <- div(class = "rank-legend",
@@ -1945,6 +1729,9 @@ server <- function(input, output, session) {
     tagList(axis, div(class = "rank-list", rows), legend)
   })
   
+  # ---------------------------------------------------------------
+  #  [S11] THE PAGES THEMSELVES (one block per page, in order)
+  # ---------------------------------------------------------------
   output$main_content <- renderUI({
     step <- current_step()
     # Policies still being compared (isolated: this only changes on the Policy
@@ -1952,15 +1739,16 @@ server <- function(input, output, session) {
     pol_in <- policies[policies$id %in% isolate(included_policies()), , drop = FALSE]
     
     body <- switch(step,
+                   # ---------- PAGE 1 · INTRODUCTION  (wording: content.R) ----------
                    intro = tagList(
-                     page_heading("compass", "Introduction"),
-                     p(class = "dst-hint", "A step-by-step tool for comparing ENDS and youth-access tobacco policies against the criteria that matter most in your state."),
+                     page_heading("compass", TXT$intro_heading),
+                     p(class = "dst-hint", TXT$intro_subtitle),
                      div(class = "intro-lead",
-                         p("Every state weighing its next move on e-cigarette and youth-access policy faces the same problem: several plausible options, and no single \u201cright\u201d answer. This tool doesn't decide for you \u2014 it gives your team a shared, transparent way to compare four policy options side by side."),
-                         p("You'll choose which decision criteria matter to your state, weigh those criteria by importance, score each policy against them, and end up with a ranked comparison you can bring into your next planning conversation.")
+                         p(TXT$intro_p1),
+                         p(TXT$intro_p2)
                      ),
                      div(class = "intro-checklist",
-                         div(class = "intro-checklist-title", "What you'll do next"),
+                         div(class = "intro-checklist-title", TXT$intro_next_title),
                          div(class = "timeline",
                              lapply(seq_along(intro_timeline), function(i) {
                                item <- intro_timeline[[i]]
@@ -1973,28 +1761,30 @@ server <- function(input, output, session) {
                          )
                      )
                    ),
+                   # ---------- PAGE 2 · EXAMPLE USE CASE  (wording: content.R) ----------
                    example = tagList(
-                     page_heading("signpost-split", "Example use case"),
-                     p(class = "dst-hint", "A quick walkthrough of how a state team might use this tool."),
+                     page_heading("signpost-split", TXT$example_heading),
+                     p(class = "dst-hint", TXT$example_subtitle),
                      div(class = "example-step",
                          span(class = "enum", "1"),
-                         div(strong("Start from a real decision."), " A state health department is weighing four possible next steps for its tobacco control program and needs to bring a recommendation to leadership.")),
+                         div(strong(TXT$example_1_title), paste0(" ", TXT$example_1_text))),
                      div(class = "example-step",
                          span(class = "enum", "2"),
-                         div(strong("Narrow the criteria."), " The team reviews the 11 decision criteria and drops any that don't apply to their state's current context.")),
+                         div(strong(TXT$example_2_title), paste0(" ", TXT$example_2_text))),
                      div(class = "example-step",
                          span(class = "enum", "3"),
-                         div(strong("Set priorities."), " They adjust the weight sliders to reflect what matters most locally \u2014 for example, giving more weight to legislative support if a bill is already in motion.")),
+                         div(strong(TXT$example_3_title), paste0(" ", TXT$example_3_text))),
                      div(class = "example-step",
                          span(class = "enum", "4"),
-                         div(strong("Score each policy."), " Using local data, published evidence, and staff judgment, the team rates each policy None/Low/Medium/High on every criterion.")),
+                         div(strong(TXT$example_4_title), paste0(" ", TXT$example_4_text))),
                      div(class = "example-step",
                          span(class = "enum", "5"),
-                         div(strong("Review the ranking."), " The results page shows which policy scores highest overall, and which criteria are driving that score \u2014 giving the team a defensible starting point for their recommendation."))
+                         div(strong(TXT$example_5_title), paste0(" ", TXT$example_5_text)))
                    ),
+                   # ---------- PAGE 3 · POLICY DESCRIPTIONS  (wording: content.R) ----------
                    policy_desc = tagList(
-                     page_heading("clipboard-data", "Policy descriptions"),
-                     p(class = "dst-hint", "The four policy options this tool compares. If your state already has a policy, answer Yes and it will be left out of the comparison."),
+                     page_heading("clipboard-data", TXT$policy_heading),
+                     p(class = "dst-hint", TXT$policy_subtitle),
                      lapply(seq_len(nrow(policies)), function(i) {
                        pid <- policies$id[i]
                        has_it <- identical(isolate(have_policy[[pid]]), "Yes")
@@ -2003,16 +1793,17 @@ server <- function(input, output, session) {
                            div(class = "pname", glossify(policies$name[i])),
                            div(class = "pdesc", glossify(policies$description[i])),
                            div(class = "policy-have",
-                               span(class = "policy-have-q", "Does your state already have this policy?"),
+                               span(class = "policy-have-q", TXT$policy_have_question),
                                radioButtons(paste0("has_", pid), NULL, choices = c("Yes", "No"),
                                             selected = if (has_it) "Yes" else "No", inline = TRUE)),
                            div(class = "policy-removed-note", style = if (!has_it) "display:none;",
-                               "Left out of the comparison \u2014 your state already has this policy."))
+                               TXT$policy_left_out_note))
                      })
                    ),
+                   # ---------- PAGE 4 · CRITERIA  (wording: content.R) ----------
                    criteria = tagList(
-                     page_heading("check2-square", "Which criteria matter to your state?"),
-                     p(class = "dst-hint", "All 11 criteria, grouped by category. Toggle off anything not relevant to your state \u2014 it's dropped from weighting and scoring."),
+                     page_heading("check2-square", TXT$criteria_heading),
+                     p(class = "dst-hint", TXT$criteria_subtitle),
                      lapply(unique(criteria$category), function(cat) {
                        sub <- criteria[criteria$category == cat, ]
                        accent <- category_colors[[cat]]
@@ -2034,20 +1825,22 @@ server <- function(input, output, session) {
                        )
                      })
                    ),
+                   # ---------- PAGE 5 · WEIGHTS  (wording: content.R) ----------
                    weights = tagList(
-                     page_heading("sliders", "Allocate 100 points across your criteria"),
-                     p(class = "dst-hint", "Points started from a survey of peers in state tobacco control \u2014 adjust freely. Unchecking a criterion on the previous page spreads its points evenly across the rest."),
+                     page_heading("sliders", TXT$weights_heading),
+                     p(class = "dst-hint", TXT$weights_subtitle),
                      div(class = "weights-actions",
-                         actionButton("reset_weights", tagList(bs_icon("arrow-counterclockwise"), "Reset weights to defaults"),
+                         actionButton("reset_weights", tagList(bs_icon("arrow-counterclockwise"), TXT$weights_reset_button),
                                       class = "btn-outline-secondary btn-sm")),
                      uiOutput("weight_total_box"),
                      uiOutput("weight_sliders")
                    ),
+                   # ---------- PAGE 6 · SCORING  (wording: content.R) ----------
                    scoring = tagList(
-                     page_heading("star-half", "Score each policy on each criterion"),
-                     p(class = "dst-hint", "None = 0, Low = 1, Medium = 2, High = 3. The tool converts these to numbers for the weighted sum. Any scores your team has already provided are pre-filled below; anything left blank (highlighted below) needs a rating chosen before the results will be complete."),
+                     page_heading("star-half", TXT$scoring_heading),
+                     p(class = "dst-hint", TXT$scoring_subtitle),
                      div(class = "evidence-reference",
-                         div(class = "evidence-reference-title", "Evidence \u2014 pick a policy to reference while you score it"),
+                         div(class = "evidence-reference-title", TXT$scoring_evidence_title),
                          div(class = "evidence-pill-row",
                              lapply(seq_len(nrow(pol_in)), function(i) {
                                pid <- pol_in$id[i]
@@ -2078,38 +1871,36 @@ server <- function(input, output, session) {
                      uiOutput("scoring_status"),
                      uiOutput("scoring_grid")
                    ),
+                   # ---------- PAGE 7 · RANKING  (wording: content.R) ----------
                    results = tagList(div(id = "print-source-results",
-                                         page_heading("bar-chart-line", "Policy comparison report"),
-                                         p(class = "dst-hint", "Generated ", format(Sys.Date(), "%B %d, %Y"),
-                                           " \u2014 a self-contained summary of how each policy scored, meant to stand on its own in a meeting or printout."),
+                                         page_heading("bar-chart-line", TXT$report_heading),
+                                         p(class = "dst-hint", paste0(TXT$report_generated, " "), format(Sys.Date(), "%B %d, %Y"),
+                                           paste0(" ", TXT$report_generated_rest)),
                                          results_buttons(),
                                          uiOutput("report_summary"),
                                          div(class = "report-intro",
-                                             div(class = "report-intro-title", "How to read this report"),
-                                             p("Each policy below was scored using the criteria your team chose, weighted by how important your team said they were, and rated None/Low/Medium/High using local data, published evidence, and staff judgment."),
-                                             p(sprintf("Each policy's total score is out of a possible %d points \u2014 %d would mean every criterion was rated as favorably as possible.", MAX_POSSIBLE, MAX_POSSIBLE)),
-                                             p("Three criteria run in reverse: for ", strong("industry pushback"), ", ", strong("preemption"), ", and ", strong("net budgetary impact"), ", a lower rating is the better outcome, so a policy rated \u201cNone\u201d on these adds the most to its score, and \u201cHigh\u201d adds the least."),
-                                             p("For each policy, the green box lists what's helping its case and the red box lists what's genuinely holding it back. A gray box appears too if anything is rated in a way that contributes nothing either way \u2014 the table underneath has the full, criterion-by-criterion math.")
+                                             div(class = "report-intro-title", TXT$report_howto_title),
+                                             p(TXT$report_howto_1),
+                                             p(sprintf(TXT$report_howto_2, MAX_POSSIBLE, MAX_POSSIBLE)),
+                                             p(HTML(TXT$report_howto_reverse)),
+                                             p(TXT$report_howto_4)
                                          ),
                                          uiOutput("policy_reports"),
                                          div(class = "results-chart-section",
-                                             page_heading("bar-chart-line", "How the policies stack up"),
-                                             p(class = "dst-hint", sprintf("Each bar shows a policy's total score out of a possible %d points \u2014 %d would mean every criterion you selected was rated as favorably as possible. Segment colors show which criteria are driving that score; hover or tap a segment for its exact contribution.", MAX_POSSIBLE, MAX_POSSIBLE)),
+                                             page_heading("bar-chart-line", TXT$report_chart_heading),
+                                             p(class = "dst-hint", sprintf(TXT$report_chart_hint, MAX_POSSIBLE, MAX_POSSIBLE)),
                                              uiOutput("results_board")
                                          )
                    ),
                    div(id = "print-source-onepage", class = "print-source-hidden", uiOutput("onepage_summary"))
                    ),
+                   # ---------- PAGE 8 · WHAT TO DO NOW  (wording: content.R) ----------
                    next_steps = tagList(
-                     page_heading("flag", "What to do now"),
-                     p(class = "dst-hint", "A few prompts to bring into your next team discussion."),
-                     p("Treat this ranking as a starting point, not a final answer:"),
+                     page_heading("flag", TXT$next_heading),
+                     p(class = "dst-hint", TXT$next_subtitle),
+                     p(TXT$next_lead),
                      tagList(lapply(
-                       c("Which policy or policies should we prioritize, and does the ranking match our gut sense? If not, why not?",
-                         "Where are we missing data or evidence \u2014 which scores were guesses versus grounded in something solid?",
-                         "Are there criteria we should add, drop, or reweight before taking this further?",
-                         "Who else needs to weigh in before we move from analysis to a recommendation?",
-                         "What would it take to pilot or test the top-ranked policy before committing more broadly?"),
+                       TXT$next_steps_prompts,
                        function(txt) {
                          div(class = "discuss-item",
                              span(class = "discuss-icon-wrap", bs_icon("chat-left-text")),
@@ -2121,16 +1912,16 @@ server <- function(input, output, session) {
     
     idx <- match(step, step_ids)
     nav_row <- div(class = "footer-nav",
-                   if (idx > 1) actionButton("nav_back", tagList(bs_icon("chevron-left"), "Back"), class = "btn-outline-secondary") else div(),
+                   if (idx > 1) actionButton("nav_back", tagList(bs_icon("chevron-left"), TXT$nav_back), class = "btn-outline-secondary") else div(),
                    # Ranking page only: a second Preview & print button between
                    # Back and Next, so it's at the bottom of the report too.
                    if (step == "results") results_buttons(),
                    if (idx < length(step_ids)) {
                      if (step == "example") {
                        # Friendly, eye-catching start button (styled by .btn-start)
-                       actionButton("nav_next", tagList("Let's get started", bs_icon("arrow-right-circle-fill")), class = "btn-primary btn-start")
+                       actionButton("nav_next", tagList(TXT$nav_start, bs_icon("arrow-right-circle-fill")), class = "btn-primary btn-start")
                      } else {
-                       actionButton("nav_next", tagList("Next", bs_icon("chevron-right")), class = "btn-primary")
+                       actionButton("nav_next", tagList(TXT$nav_next, bs_icon("chevron-right")), class = "btn-primary")
                      }
                    } else div()
     )

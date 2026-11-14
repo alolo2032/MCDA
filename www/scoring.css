@@ -1,0 +1,47 @@
+/* scoring.css - the Scoring page tabs, group panels and criterion cards (every class starts with sg-).
+   Loaded by app.R from the www/ folder. Edit freely - no quoting rules apply here. */
+/* ---- Scoring page tabs and cards: everything starts with sg- ---- */
+.sg-root { --sg-line: #dfe5ec; color: #12253f; margin-top: 4px; }
+.sg-root *, .sg-root *::before, .sg-root *::after { box-sizing: border-box; }
+.sg-kicker { display: block; margin-bottom: 5px; color: #3971b6; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.13em; text-transform: uppercase; }
+.sg-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin-bottom: 14px; padding: 6px; border: 1px solid var(--sg-line); border-radius: 14px; background: rgba(255, 255, 255, 0.76); }
+.sg-tab { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 11px; padding: 12px 14px; border: 0; border-radius: 10px; color: #66788f; text-align: left; background: transparent; }
+.sg-tab:hover:not(.locked) { background: #f4f7fa; }
+.sg-tab.active { color: #14365f; background: #e9f1fb; box-shadow: inset 0 0 0 1px #d7e5f5; }
+.sg-tab.locked { opacity: 0.5; cursor: not-allowed; }
+.sg-tab-num, .sg-tab-check { display: grid; place-items: center; border-radius: 50%; }
+.sg-tab-num { width: 32px; height: 32px; border: 1px solid #cdd8e5; font-size: 0.88rem; font-weight: 700; }
+.sg-tab.active .sg-tab-num { border-color: #2e70ba; color: #fff; background: #2e70ba; }
+.sg-tab strong, .sg-tab small { display: block; }
+.sg-tab strong { font-size: 0.98rem; }
+.sg-tab small { margin-top: 2px; color: #7d8da0; font-size: 0.8rem; }
+.sg-tab-check { display: none; width: 23px; height: 23px; color: #fff; font-size: 0.82rem; background: #4c9a87; }
+.sg-tab.done .sg-tab-check { display: grid; }
+.sg-panel { padding: 24px; border: 1px solid var(--sg-line); border-radius: 16px; background: #fff; box-shadow: 0 10px 28px rgba(29, 52, 80, 0.06); }
+.sg-panel[hidden] { display: none; }
+.sg-panel-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; padding-bottom: 18px; border-bottom: 1px solid #e3e8ee; }
+.sg-panel-head h2 { margin: 4px 0 3px; color: #163454; font-size: 1.7rem; letter-spacing: -0.03em; }
+.sg-panel-head p { margin: 0; color: #6b7b8f; font-size: 0.92rem; }
+.sg-panel-note { color: #657588; font-size: 0.8rem; text-align: right; }
+.sg-card-list { display: flex; flex-direction: column; gap: 13px; margin-top: 18px; }
+.sg-card { display: grid; grid-template-columns: minmax(220px, 0.7fr) minmax(420px, 2fr); overflow: hidden; border: 1px solid var(--sg-line); border-left: 4px solid #c9d3df; border-radius: 12px; background: #fff; }
+.sg-card-info { display: flex; flex-direction: column; justify-content: center; padding: 16px 17px; border-right: 1px solid var(--sg-line); }
+.sg-card-title { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.sg-card-title h3 { margin: 0; color: #263d58; font-size: 1.02rem; font-weight: 600; line-height: 1.35; }
+.sg-weight { flex: 0 0 auto; padding: 5px 9px; border-radius: 6px; color: #88641c; font-size: 0.76rem; font-weight: 700; background: #fff3d3; }
+.sg-selects { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; align-items: end; padding: 14px 16px; }
+.sg-select-label { margin-bottom: 4px; color: #5f6f84; font-size: 0.84rem; font-weight: 600; }
+.sg-select-cell .form-group { margin-bottom: 0; }
+.sg-select-cell.sg-blank .selectize-input { border-color: #FFB81C; background: #fffbf0; box-shadow: 0 0 0 2px rgba(255, 184, 28, 0.3); }
+.sg-foot { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; margin-top: 22px; }
+.sg-foot > span { color: #738294; font-size: 0.86rem; }
+.sg-foot .btn { font-size: 0.92rem; font-weight: 600; }
+.sg-foot .sg-next { justify-self: end; }
+.sg-foot .sg-next.ready { animation: start-glow 2.4s ease-in-out infinite; }
+@media (max-width: 1000px) {
+  .sg-card { grid-template-columns: 1fr; }
+  .sg-card-info { border-right: 0; border-bottom: 1px solid var(--sg-line); }
+  .sg-tabs { grid-auto-flow: row; }
+  .sg-panel-head { display: block; }
+  .sg-panel-note { margin-top: 12px; text-align: left; }
+}
