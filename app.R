@@ -201,7 +201,6 @@ compute_scores <- function(raw_scores, weights_raw) {
 
 # ============================================================================
 #  SECTION 3 · SMALL BUILDING BLOCKS  [S3]
-#  Reusable pieces: page headings, the Ranking-page buttons, the glossary helper.
 # ============================================================================
 
 # Small helper: a heading with a Bootstrap icon in front of it (used on every
@@ -1779,7 +1778,10 @@ server <- function(input, output, session) {
                          div(strong(TXT$example_4_title), paste0(" ", TXT$example_4_text))),
                      div(class = "example-step",
                          span(class = "enum", "5"),
-                         div(strong(TXT$example_5_title), paste0(" ", TXT$example_5_text)))
+                         div(strong(TXT$example_5_title), paste0(" ", TXT$example_5_text))), 
+                     div(class = "example-step",
+                         span(class = "enum", "6"),
+                         div(strong(TXT$example_6_title), paste0(" ", TXT$example_6_text)))
                    ),
                    # ---------- PAGE 3 · POLICY DESCRIPTIONS  (wording: content.R) ----------
                    policy_desc = tagList(

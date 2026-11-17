@@ -97,7 +97,7 @@ criteria <- data.frame(
     "The strength of evidence (quantity and quality) regarding the policy's potential effects on tobacco outcomes across the population.",
     "The policy is focused on needs in priority populations, as defined by your state or the CDC. A focus on priority populations could potentially reduce health inequities.",
     "Likely pushback from the tobacco industry, for example through media campaigns or litigation.",
-    "Whether localities are prohibited from enacting stricter tobacco control policies than the state.",
+    "The extent to which localities are prohibited from enacting stricter tobacco control policies than the state.",
     "The projected net impact of the policy on state or agency budgets and spending (e.g., infrastructure changes, staffing), weighing costs against any savings or new revenue. Rate it higher the larger the expected net cost.",
     "The extent of public support for the policy. This information could be identified through focus groups, surveys, or other routes.",
     "Extent of support from the executive branch for this policy, including departmental leadership and the governor's office.",
@@ -145,7 +145,7 @@ intro_timeline <- list(
 TRANSITION_MSG <- c(
   weights = "Nice job! Next up: deciding how much each criterion matters.",
   scoring = "Great! Only scoring left to go!",
-  results = "Well done! Now we can see how the policies compare!"
+  results = "Well done! Now we can see how the policies compare."
 )
 
 # ---- 6. GLOSSARY -----------------------------------------------------------------
@@ -196,32 +196,48 @@ TXT <- list(
   #  PAGE 1 - INTRODUCTION
   # ------------------------------------------------------------------
   intro_heading = "Introduction",
-  intro_subtitle = "A step-by-step tool for comparing ENDS and youth-access tobacco policies against the criteria that matter most in your state.",
-  intro_p1 = "Every state weighing its next move on e-cigarette and youth-access policy faces the same problem: several plausible options, and no single “right” answer. This tool doesn't decide for you — it gives your team a shared, transparent way to compare four policy options side by side.",
-  intro_p2 = "You'll choose which decision criteria matter to your state, weigh those criteria by importance, score each policy against them, and end up with a ranked comparison you can bring into your next planning conversation.",
+  intro_subtitle = "This tool will help you compare different policies that impact ENDS access in your state.",
+  intro_p1 = "
+  Your tobacco control program may be facing a common issue: there are many potential policy options that could help address ENDS use - particularly by youth - in your state, but navigating evidence and tradeoffs between policies can be complicated. 
+  \n \n
+  The purpose of this tool is to help you and your state tobacco control program understand how different policy options compare. The goal is to help you weigh what matters to you, alongside evidence and policy expectations, so that your team can have more transparent, shared discussions. 
+  \n 
+  After working through the tool, you'll end up with a ranked comparison of up to 4 policies that can help shape your planning and prioritization discussions.
+  ",
+  intro_p2 = "In the tool, you'll work through sequential pages where you choose what criteria matter to your state, how important those criteria are, score policies using evidence and your own expertise.
+  \n
+  You are able to save your work, so you don't need to compete this all in one go. (IS THIS TRUE?)",
   intro_next_title = "What you'll do next",   # the numbered list itself is intro_timeline at the top of this file
 
   # ------------------------------------------------------------------
   #  PAGE 2 - EXAMPLE USE CASE
   # ------------------------------------------------------------------
   example_heading = "Example use case",
-  example_subtitle = "A quick walkthrough of how a state team might use this tool.",
-  example_1_title = "Start from a real decision.",   # bold lead-in
-  example_1_text = "A state health department is weighing four possible next steps for its tobacco control program and needs to bring a recommendation to leadership.",
-  example_2_title = "Narrow the criteria.",   # bold lead-in
-  example_2_text = "The team reviews the 11 decision criteria and drops any that don't apply to their state's current context.",
+  example_subtitle = "A quick walkthrough of how you could use this tool.",
+  
+  example_1_title = "Strategic planning.",   # bold lead-in
+  example_1_text = "A department is undertaking regular strategic planning and wants to consider prioritizing a policy that impact ENDS use in their state, but isn't sure how to decide between options like a flavor ban, tax, or stronger Tobacco 21 implementation.",
+  
+  example_2_title = "Consider what matters.",   # bold lead-in
+  example_2_text = "Their team reviews the criteria included in the tool, and selects those that seem relevant to their state context.",
+  
   example_3_title = "Set priorities.",   # bold lead-in
-  example_3_text = "They adjust the weight sliders to reflect what matters most locally — for example, giving more weight to legislative support if a bill is already in motion.",
+  example_3_text = "For each of the criteria they included, they discuss and decide the relative importance of each — for example, giving more weight to legislative support if a bill is already in motion.",
+  
   example_4_title = "Score each policy.",   # bold lead-in
-  example_4_text = "Using local data, published evidence, and staff judgment, the team rates each policy None/Low/Medium/High on every criterion.",
-  example_5_title = "Review the ranking.",   # bold lead-in
-  example_5_text = "The results page shows which policy scores highest overall, and which criteria are driving that score — giving the team a defensible starting point for their recommendation.",
+  example_4_text = "Using local data, published evidence, and staff judgment, the team rates each policy their selected criteria.",
+  
+  example_5_title = "Review results.",   # bold lead-in
+  example_5_text = "The team reviews the results of the exercise, which shows which policy option(s) are most aligned with their priorities and also scored the highest. This helps give them a transparent starting point for their strategic planning process.",
 
+  example_6_title = "Iterate as needed.",   # bold lead-in
+  example_6_text = "After discussion, the team decides that they didn't give a high enough priority to 'public support for the policy'. They return to the tool, modify their priorities, and see how that changes their results.",
+  
   # ------------------------------------------------------------------
   #  PAGE 3 - POLICY DESCRIPTIONS
   # ------------------------------------------------------------------
   policy_heading = "Policy descriptions",
-  policy_subtitle = "The four policy options this tool compares. If your state already has a policy, answer Yes and it will be left out of the comparison.",
+  policy_subtitle = "These are the policy options the tool is able to compare. If your state already has a policy, answer Yes and it will be left out of the comparison.",
   policy_have_question = "Does your state already have this policy?",   # the answer choices stay Yes / No
   policy_left_out_note = "Left out of the comparison — your state already has this policy.",
 
@@ -270,24 +286,24 @@ TXT <- list(
   # ------------------------------------------------------------------
   report_heading = "Policy comparison report",
   report_generated = "Generated",   # followed by the date
-  report_generated_rest = "— a self-contained summary of how each policy scored, meant to stand on its own in a meeting or printout.",
+  report_generated_rest = "— this report summarizes how each policy you included was scored and weighed.",
   report_howto_title = "How to read this report",
-  report_howto_1 = "Each policy below was scored using the criteria your team chose, weighted by how important your team said they were, and rated None/Low/Medium/High using local data, published evidence, and staff judgment.",
-  report_howto_2 = "Each policy's total score is out of a possible %d points — %d would mean every criterion was rated as favorably as possible.",   # the two %d are the maximum score
-  report_howto_4 = "For each policy, the green box lists what's helping its case and the red box lists what's genuinely holding it back. A gray box appears too if anything is rated in a way that contributes nothing either way — the table underneath has the full, criterion-by-criterion math.",
+  report_howto_1 = "The rankings below were generated by combining the relative importance of each criteria your team chose and the scores for each policy using local data, published evidence, and staff judgment.",
+  report_howto_2 = "For each policy, the green box lists what increased the ranking and the red box lists what decreased the ranking. A gray box appears if anything is rated in a way that contributes nothing either way.",   # the two %d are the maximum score
+  report_howto_4 = "The bottom of the report has a graphic that shows how the two policies compare.",
   report_chart_heading = "How the policies stack up",
-  report_chart_hint = "Each bar shows a policy's total score out of a possible %d points — %d would mean every criterion you selected was rated as favorably as possible. Segment colors show which criteria are driving that score; hover or tap a segment for its exact contribution.",   # the two %d are the maximum score
+  report_chart_hint = "Each bar shows a policy's total score out of a possible %d points — while %d is the max score, what really matters is how the policies compare to each other, so don't get too hung up on the specific numeric score. Segment colors show which criteria are driving that score; hover or tap a segment for its exact contribution.",   # the two %d are the maximum score
   results_empty = "Set your criteria, weights, and scores first to see a ranking.",
-  results_bar_sub = "%.2f out of a possible %d points",
-  results_axis_max = "3 (highest possible score)",
+  results_bar_sub = "%.2f points",
+  results_axis_max = "3 (max possible)",
   at_a_glance = "At a glance",   # box title on the report and eyebrow on the one-page summary
-  report_top = "%s scored highest with %.2f out of %d points%s.",   # %s name, %.2f score, %d maximum, %s = the "driven mainly by" phrase
+  report_top = "%s was ranked the highest.",   # %s name, %.2f score, %d maximum, %s = the "driven mainly by" phrase
   report_top_drivers = ", driven mainly by %s",
-  report_low = "%s scored lowest with %.2f out of %d points%s.",
+  report_low = "%s was ranked lowest.",
   report_low_drags = ", held back by %s",
   join_and = " and ",   # joins names in a list; keep the spaces
-  report_tied = "%s are essentially tied — treat this as a close call, not a clear winner.",
-  report_close = "%s are within %.2f points of each other — treat this as a close call, not a clear winner.",
+  report_tied = "%s are tied — there's not not a clear winner.",
+  report_close = "%s are very close to each other — treat this ranking as a close call, not a clear winner.",
   report_used_all = "This comparison used all %d available criteria.",
   report_used_some = "This comparison used %d of %d available criteria; %s %s not included.",
   was = "was",   # "... was not included"
@@ -319,13 +335,13 @@ TXT <- list(
   # ------------------------------------------------------------------
   next_heading = "What to do now",
   next_subtitle = "A few prompts to bring into your next team discussion.",
-  next_lead = "Treat this ranking as a starting point, not a final answer:",
+  next_lead = "Treat this ranking as a starting point, not a final answer. Remember, the goal of this tool is to help you weigh what matters to you, alongside evidence and policy expectations, so that your team can have more transparent, shared discussions.",
   next_steps_prompts = c(
-    "Which policy or policies should we prioritize, and does the ranking match our gut sense? If not, why not?",
-    "Where are we missing data or evidence — which scores were guesses versus grounded in something solid?",
+    "Does the ranking match our gut sense? If not, why not?",
     "Are there criteria we should add, drop, or reweight before taking this further?",
-    "Who else needs to weigh in before we move from analysis to a recommendation?",
-    "What would it take to pilot or test the top-ranked policy before committing more broadly?"
+    "Where could we use more information — which scores were guesses?",
+    "What scores are we really confident on?",
+    "Who else needs to weigh in before we move from analysis to a recommendation?"
   ),   # the discussion prompts, one per line
 
   # ------------------------------------------------------------------
