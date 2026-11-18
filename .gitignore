@@ -3,3 +3,6 @@
 .RData
 .Ruserdata
 .positai
+
+.DS_Store
+scores_data1.xlsx
