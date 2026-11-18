@@ -1,0 +1,13 @@
+name: mcda_slider_version
+title: MCDA (slider version)
+username: aggeeloblack
+account: aggeeloblack
+server: connect.posit.cloud
+hostUrl: https://api.connect.posit.cloud/v1
+appId: 01a1eded-f8a9-5aac-31f4-2b0fbbfc1a28
+bundleId:
+url: https://connect.posit.cloud/aggeeloblack/content/01a1eded-f8a9-5aac-31f4-2b0fbbfc1a28
+version: 1
+asMultiple: FALSE
+asStatic: FALSE
+ignoredFiles: App_pending.R|README.md|scores_data1.xlsx
