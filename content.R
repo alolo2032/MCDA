@@ -199,13 +199,12 @@ TXT <- list(
   intro_subtitle = "This tool will help you compare different policies that impact ENDS access in your state.",
   intro_p1 = "
   Your tobacco control program may be facing a common issue: there are many potential policy options that could help address ENDS use - particularly by youth - in your state, but navigating evidence and tradeoffs between policies can be complicated. 
-  \n \n
+  \n \\n
   The purpose of this tool is to help you and your state tobacco control program understand how different policy options compare. The goal is to help you weigh what matters to you, alongside evidence and policy expectations, so that your team can have more transparent, shared discussions. 
   \n 
   After working through the tool, you'll end up with a ranked comparison of up to 4 policies that can help shape your planning and prioritization discussions.
   ",
   intro_p2 = "In the tool, you'll work through sequential pages where you choose what criteria matter to your state, how important those criteria are, score policies using evidence and your own expertise.
-  \n
   You are able to save your work, so you don't need to compete this all in one go. (IS THIS TRUE?)",
   intro_next_title = "What you'll do next",   # the numbered list itself is intro_timeline at the top of this file
 
@@ -392,3 +391,4 @@ TXT <- list(
   cheer_groups_left_one = "1 group to go",
   cheer_groups_left_many = "{n} groups to go"   # keep {n}
 )
+
