@@ -422,6 +422,21 @@ TXT <- list(
   weights_box_title = "About this page",
   weights_box_text = "You have 100 points to share across your criteria. Give more points to the factors that matter most in your state. The box below shows how many points are left.",
   scoring_box_title = "About this page",
-  scoring_box_text = "Rate every policy None, Low, Medium or High on each criterion, using local data, published evidence and your team's judgment.\n\nFor a few criteria a higher rating means a worse outcome for the policy; the tool adjusts those scores for you."
+  scoring_box_text = "Rate every policy None, Low, Medium or High on each criterion, using local data, published evidence and your team's judgment.\n\nFor a few criteria a higher rating means a worse outcome for the policy; the tool adjusts those scores for you.",
+  
+
+  # ---------------------------------------------------------------------
+  # Save and resume (the "Save my progress" link)
+  # ---------------------------------------------------------------------
+
+  save_button = "Save my progress",
+  save_modal_title = "Your progress link",
+  save_modal_intro = "Copy this link and keep it: bookmark it, or email it to yourself. Opening it later brings you back to exactly where you are now.",
+  save_copy = "Copy link",
+  save_copied = "Link copied",
+  save_modal_note = "Anyone with this link can see your answers, so share it only with people you trust. The link does not update by itself: if you keep working, save a new link.",
+  save_close = "Close",
+  restore_notice = "Welcome back! Your saved progress has been loaded.",
+  restore_failed = "Sorry, that link could not be read, so you are starting from the beginning."
 )
 

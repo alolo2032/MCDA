@@ -983,6 +983,8 @@ ui <- page_fillable(
       fg = "#DCE6F5",
       uiOutput("toc"),
       div(class = "sidebar-reset-wrap",
+          actionButton("save_progress", tagList(bs_icon("bookmark"), TXT$save_button),
+                       class = "btn-reset-sidebar"),
           actionButton("reset_app", tagList(bs_icon("arrow-counterclockwise"), TXT$sidebar_reset),
                        class = "btn-reset-sidebar"))
     ),
@@ -1144,6 +1146,13 @@ server <- function(input, output, session) {
       if (!is.null(v)) saved[[nm]] <- v
     }
   })
+  # get_in(): the live value of an input, or the remembered value if that page has not been
+  # drawn in this session yet (for example right after someone opens a saved-progress link).
+  get_in <- function(nm) {
+    v <- input[[nm]]
+    if (is.null(v)) v <- saved[[nm]]
+    v
+  }
   
   # Which criteria the saved weights were last set for. If the selection changes
   # afterwards, the Weights page keeps what was typed and spreads the difference.
@@ -1157,7 +1166,7 @@ server <- function(input, output, session) {
     vapply(ids, function(id) {
       nm <- paste0("w_", id)
       v <- input[[nm]]
-      if (is.null(v)) v <- isolate(saved[[nm]])
+      if (is.null(v)) v <- saved[[nm]]
       if (is.null(v)) return(defaults[[id]])
       if (is.na(v)) 0 else as.numeric(v)
     }, numeric(1))
@@ -1183,7 +1192,7 @@ server <- function(input, output, session) {
   included_criteria <- reactive({
     # A switch that has never been drawn (Criteria page not visited yet) counts as on.
     on <- vapply(criteria$id, function(cid) {
-      v <- input[[paste0("switch_", cid)]]
+      v <- get_in(paste0("switch_", cid))
       if (is.null(v)) TRUE else isTRUE(v)
     }, logical(1))
     criteria$id[on]
@@ -1197,12 +1206,110 @@ server <- function(input, output, session) {
                         stringsAsFactors = FALSE)
     if (nrow(grid) == 0) return(grid)
     blank <- mapply(function(pid, cid) {
-      v <- input[[paste0("s_", pid, "_", cid)]]
+      v <- get_in(paste0("s_", pid, "_", cid))
       is.null(v) || identical(v, "")
     }, grid$policy_id, grid$criterion_id)
     grid[blank, , drop = FALSE]
   })
+  # ---------------------------------------------------------------
+  #  [S11] SAVE AND RESUME (the "Save my progress" link)
+  # ---------------------------------------------------------------
+  # progress_code(): packs everything needed to pick up later into one short piece of text.
+  # Parts, joined by "~":  v1 ~ page ~ furthest page ~ policy answers (Y/N) ~ criteria switches (1/0)
+  #                        ~ weights ~ ratings.   "x" means "not set yet".
+  progress_code <- function() {
+    pol <- vapply(policies$id, function(pid) if (identical(have_policy[[pid]], "Yes")) "Y" else "N", character(1))
+    sw <- vapply(criteria$id, function(cid) {
+      v <- get_in(paste0("switch_", cid))
+      if (is.null(v)) "x" else if (isTRUE(v)) "1" else "0"
+    }, character(1))
+    w <- vapply(criteria$id, function(cid) {
+      v <- get_in(paste0("w_", cid))
+      if (is.null(v) || is.na(v)) "x" else format(as.numeric(v), trim = TRUE, scientific = FALSE)
+    }, character(1))
+    sc <- unlist(lapply(policies$id, function(pid) {
+      vapply(criteria$id, function(cid) {
+        v <- get_in(paste0("s_", pid, "_", cid))
+        if (is.null(v) || identical(v, "")) "x" else as.character(v)
+      }, character(1))
+    }))
+    paste(c("v1", match(current_step(), step_ids), furthest(), paste(pol, collapse = ""),
+            paste(sw, collapse = ""), paste(w, collapse = "_"), paste(sc, collapse = "")),
+          collapse = "~")
+  }
   
+  # restore_progress(): the reverse. Anything that doesn't fit this version of the tool
+  # (for example a link made before the criteria list changed) is ignored with a notice.
+  restore_progress <- function(code) {
+    ok <- tryCatch({
+      f <- strsplit(code, "~", fixed = TRUE)[[1]]
+      if (length(f) != 7 || f[1] != "v1") stop("format")
+      pol <- strsplit(f[4], "")[[1]]
+      sw  <- strsplit(f[5], "")[[1]]
+      w   <- strsplit(f[6], "_", fixed = TRUE)[[1]]
+      sc  <- strsplit(f[7], "")[[1]]
+      if (length(pol) != nrow(policies) || length(sw) != nrow(criteria) ||
+          length(w) != nrow(criteria) || length(sc) != nrow(policies) * nrow(criteria)) stop("size")
+      step_i <- as.integer(f[2])
+      far_i  <- as.integer(f[3])
+      if (is.na(step_i) || is.na(far_i)) stop("step")
+      for (i in seq_along(policies$id)) {
+        have_policy[[policies$id[i]]] <- if (pol[i] == "Y") "Yes" else "No"
+      }
+      for (i in seq_len(nrow(criteria))) {
+        cid <- criteria$id[i]
+        if (sw[i] != "x") saved[[paste0("switch_", cid)]] <- (sw[i] == "1")
+        if (w[i] != "x") saved[[paste0("w_", cid)]] <- as.numeric(w[i])
+      }
+      k <- 0L
+      for (pid in policies$id) {
+        for (cid in criteria$id) {
+          k <- k + 1L
+          if (sc[k] != "x") saved[[paste0("s_", pid, "_", cid)]] <- sc[k]
+        }
+      }
+      weights_ids(criteria$id[sw != "0"])
+      far_i <- max(1L, min(far_i, length(step_ids)))
+      furthest(far_i)
+      current_step(step_ids[max(1L, min(step_i, far_i))])
+      TRUE
+    }, error = function(e) FALSE)
+    if (ok) {
+      showNotification(TXT$restore_notice, type = "message", duration = 6)
+    } else {
+      showNotification(TXT$restore_failed, type = "warning", duration = 8)
+    }
+  }
+  
+  # When the page opens with ?p=... on the end of the address, restore from it once.
+  observeEvent(session$clientData$url_search, {
+    q <- parseQueryString(session$clientData$url_search)
+    if (!is.null(q$p) && nzchar(q$p)) {
+      restore_progress(q$p)
+      updateQueryString("?", mode = "replace")   # so a page refresh doesn't reload the old save
+    }
+  }, once = TRUE)
+  
+  # The Save my progress button: show the link in a window with a Copy button.
+  observeEvent(input$save_progress, {
+    cd <- session$clientData
+    base <- paste0(cd$url_protocol, "//", cd$url_hostname,
+                   if (isTRUE(nzchar(cd$url_port))) paste0(":", cd$url_port), cd$url_pathname)
+    link <- paste0(base, "?p=", progress_code())
+    copy_js <- sprintf(
+      "var b=document.getElementById('save_link_box'); b.select(); if (navigator.clipboard) { navigator.clipboard.writeText(b.value); } else { document.execCommand('copy'); } this.textContent='%s';",
+      gsub("'", "\\\\'", TXT$save_copied))
+    showModal(modalDialog(
+      title = TXT$save_modal_title,
+      p(TXT$save_modal_intro),
+      tags$input(id = "save_link_box", type = "text", class = "form-control save-link-box",
+                 value = link, readonly = "readonly", onclick = "this.select()"),
+      tags$button(type = "button", class = "btn btn-primary btn-sm save-copy-btn",
+                  onclick = copy_js, bs_icon("clipboard"), TXT$save_copy),
+      p(class = "save-note", TXT$save_modal_note),
+      easyClose = TRUE, footer = modalButton(TXT$save_close)
+    ))
+  })
   # ---------------------------------------------------------------
   #  [S11] NAVIGATION RULES
   # ---------------------------------------------------------------
@@ -1279,7 +1386,7 @@ server <- function(input, output, session) {
     if (length(included_policies()) == 0) return(NULL)
     
     do.call(rbind, lapply(included_policies(), function(pid) {
-      s_num <- sapply(ids, function(cid) as.numeric(input[[paste0("s_", pid, "_", cid)]]))
+      s_num <- sapply(ids, function(cid) as.numeric(get_in(paste0("s_", pid, "_", cid))))
       names(s_num) <- ids
       cbind(policy_id = pid, compute_scores(s_num, w_raw))
     }))

@@ -144,3 +144,10 @@
 .page-intro-title { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; color: #003594; font-weight: 700; font-size: 1.02rem; }
 .page-intro-title svg { width: 1.15em; height: 1.15em; }
 .page-intro-text { font-size: 0.95rem; }
+
+
+/* Save my progress: sidebar buttons and the link window */
+.sidebar-reset-wrap .btn + .btn { margin-top: 8px; }
+.save-link-box { margin: 10px 0; font-family: monospace; font-size: 0.82rem; }
+.save-copy-btn { margin-bottom: 12px; }
+.save-note { margin: 0; color: #5f6f84; font-size: 0.85rem; }
