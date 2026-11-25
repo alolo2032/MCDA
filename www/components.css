@@ -129,3 +129,18 @@
   }
   #print-preview .policy-report-card { break-inside: avoid; }
 }
+/* References and contact page: two boxes */
+.info-boxes { display: grid; grid-template-columns: 1.6fr 1fr; gap: 18px; align-items: start; margin-top: 8px; }
+.info-box { padding: 20px 22px; background: #fff; border: 1px solid #dfe5ec; border-top: 4px solid #003594; border-radius: 14px; box-shadow: 0 6px 18px rgba(29, 52, 80, 0.05); }
+.info-box-title { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; color: #003594; font-size: 1.15rem; font-weight: 700; }
+.info-box ol { margin: 0; padding-left: 1.3rem; }
+.info-box li { margin-bottom: 10px; line-height: 1.45; }
+.info-box p { margin: 0 0 8px; }
+.info-box a { color: #003594; text-decoration: underline; }
+@media (max-width: 900px) { .info-boxes { grid-template-columns: 1fr; } }
+
+/* Boxed paragraph at the top of a page (Criteria, Weights, Scoring) */
+.page-intro-box { margin: 4px 0 18px; padding: 16px 20px; background: #f3f7fc; border: 1px solid #d3e0f0; border-left: 4px solid #003594; border-radius: 12px; color: #1f2d3d; line-height: 1.55; }
+.page-intro-title { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; color: #003594; font-weight: 700; font-size: 1.02rem; }
+.page-intro-title svg { width: 1.15em; height: 1.15em; }
+.page-intro-text { font-size: 0.95rem; }

@@ -45,3 +45,8 @@
   .sg-panel-head { display: block; }
   .sg-panel-note { margin-top: 12px; text-align: left; }
 }
+/* Note shown above criteria that are rated in reverse */
+.reverse-note { display: flex; gap: 12px; align-items: flex-start; margin-top: 16px; padding: 14px 16px; background: #fff7e0; border: 1px solid #f0d58c; border-left: 4px solid #C98A00; border-radius: 10px; color: #5c4400; font-size: 0.92rem; line-height: 1.45; }
+.reverse-note svg { flex: 0 0 auto; margin-top: 3px; width: 1.2em; height: 1.2em; }
+.reverse-note p { margin: 4px 0 0; }
+.sg-reverse-hint { margin: 6px 0 0; color: #8a5a00; font-size: 0.8rem; font-weight: 600; }

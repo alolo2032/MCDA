@@ -225,6 +225,15 @@ text_lines <- function(x) {
   out
 }
 
+# intro_box(): a boxed paragraph at the top of a page. Wording comes from content.R;
+# if the text is empty, nothing is shown.
+intro_box <- function(title, text) {
+  if (is.null(text) || !nzchar(text)) return(NULL)
+  div(class = "page-intro-box",
+      if (!is.null(title) && nzchar(title)) div(class = "page-intro-title", bs_icon("info-circle"), title),
+      div(class = "page-intro-text", text_lines(text)))
+}
+
 # fill(): like sprintf(), but stays quiet if the wording in content.R leaves out some of the
 # numbers or names the app offers (for example, you delete "out of a possible %d points").
 # Extra values are simply ignored. To pick a specific value, use %2$.2f (the second value) etc.
@@ -416,7 +425,7 @@ sg_select_card <- function(cid, pols, vals, weight, accent) {
   })
   div(class = "sg-card", style = sprintf("border-left-color:%s;", accent),
       div(class = "sg-card-info",
-          div(class = "sg-card-title", h3(cname), span(class = "sg-weight", fill(TXT$card_weight_badge, weight)))),
+          div(class = "sg-card-title", div(h3(cname), if (cid %in% names(TXT$reverse_hints)) p(class = "sg-reverse-hint", TXT$reverse_hints[[cid]])), span(class = "sg-weight", fill(TXT$card_weight_badge, weight)))),
       div(class = "sg-selects", cells))
 }
 
@@ -668,7 +677,7 @@ read_scores_file <- function(path) {
 #  (step_labels), the timeline and the pop-up messages are in content.R.
 # ============================================================================
 
-step_ids    <- c("intro", "example", "policy_desc", "criteria", "weights", "scoring", "results", "next_steps")
+step_ids    <- c("intro", "example", "policy_desc", "criteria", "weights", "scoring", "results", "next_steps", "references")
 
 
 
@@ -1459,6 +1468,9 @@ server <- function(input, output, session) {
             div(span(class = "sg-kicker", fill(TXT$group_of, gi, n_groups)),
                 h2(cat_name), p(SG_GROUP_TEXT[[cat_name]])),
             div(class = "sg-panel-note", TXT$group_note)),
+        if (any(groups[[gi]] %in% REVERSE_CODED))
+          div(class = "reverse-note", bs_icon("arrow-left-right"),
+              div(strong(TXT$reverse_note_title), p(text_lines(TXT$reverse_note_text)))),
         div(class = "sg-card-list", lapply(groups[[gi]], function(cid) {
           vals <- vapply(pols, function(pid) cell_val(cid, pid), character(1))
           sg_select_card(cid, pols, vals, weights[[cid]], accent)
@@ -1638,9 +1650,7 @@ server <- function(input, output, session) {
       table_rows <- lapply(seq_len(nrow(seg)), function(j) {
         cid <- seg$criterion_id[j]
         tags$tr(
-          tags$td(class = "pr-td-crit",
-                  span(class = "legend-dot", style = sprintf("background:%s;", crit_colors[[cid]])),
-                  seg$cname[j]),
+          tags$td(class = "pr-td-crit", seg$cname[j]),
           tags$td(class = "pr-td-rating", seg$label[j]),
           tags$td(class = "pr-td-weight", fill(TXT$table_pts, seg$weight_pct[j])),
           tags$td(class = "pr-td-contrib", sprintf("%.2f", seg$weighted_contribution[j]))
@@ -1838,6 +1848,7 @@ server <- function(input, output, session) {
                    criteria = tagList(
                      page_heading("check2-square", TXT$criteria_heading),
                      p(class = "dst-hint", text_lines(TXT$criteria_subtitle)),
+                     intro_box(TXT$criteria_box_title, TXT$criteria_box_text),
                      lapply(unique(criteria$category), function(cat) {
                        sub <- criteria[criteria$category == cat, ]
                        accent <- category_colors[[cat]]
@@ -1863,6 +1874,7 @@ server <- function(input, output, session) {
                    weights = tagList(
                      page_heading("sliders", TXT$weights_heading),
                      p(class = "dst-hint", text_lines(TXT$weights_subtitle)),
+                     intro_box(TXT$weights_box_title, TXT$weights_box_text),
                      div(class = "weights-actions",
                          actionButton("reset_weights", tagList(bs_icon("arrow-counterclockwise"), TXT$weights_reset_button),
                                       class = "btn-outline-secondary btn-sm")),
@@ -1873,6 +1885,7 @@ server <- function(input, output, session) {
                    scoring = tagList(
                      page_heading("star-half", TXT$scoring_heading),
                      p(class = "dst-hint", text_lines(TXT$scoring_subtitle)),
+                     intro_box(TXT$scoring_box_title, TXT$scoring_box_text),
                      div(class = "evidence-reference",
                          div(class = "evidence-reference-title", TXT$scoring_evidence_title),
                          div(class = "evidence-pill-row",
@@ -1941,6 +1954,18 @@ server <- function(input, output, session) {
                              div(text_lines(txt)))
                        }
                      ))
+                   ),
+                   # ---------- PAGE 9 · REFERENCES AND CONTACT  (wording: content.R) ----------
+                   references = tagList(
+                     page_heading("journal-text", TXT$refs_heading),
+                     p(class = "dst-hint", TXT$refs_subtitle),
+                     div(class = "info-boxes",
+                         div(class = "info-box",
+                             h3(class = "info-box-title", bs_icon("book"), TXT$refs_box_title),
+                             tags$ol(lapply(TXT$refs_list, function(r) tags$li(HTML(r))))),
+                         div(class = "info-box",
+                             h3(class = "info-box-title", bs_icon("envelope"), TXT$contact_box_title),
+                             lapply(TXT$contact_lines, function(l) p(HTML(l)))))
                    )
     )
     

@@ -127,7 +127,7 @@ score_choices <- c("None" = "0", "Low" = "1", "Medium" = "2", "High" = "3")
 
 # ---- 5. PAGES AND POP-UPS -------------------------------------------------------
 # Names of the eight steps in the sidebar, in order.
-step_labels <- c("Introduction", "Example use case", "Policy descriptions", "Criteria", "Weights", "Scoring", "Ranking", "What to do now")
+step_labels <- c("Introduction", "Example use case", "Policy descriptions", "Criteria", "Weights", "Scoring", "Ranking", "What to do now", "References and contact")
 
 # "What you'll do next" timeline on the Introduction page. Each entry maps
 # to a real step, so clicking it jumps straight there.
@@ -160,14 +160,14 @@ GLOSSARY <- list(
 # Grouped by page. Each line is   name = "text",   followed by a note on where it shows.
 # Do not rename the names on the left (app.R looks them up).
 TXT <- list(
-
+  
   # ------------------------------------------------------------------
   #  APP-WIDE
   # ------------------------------------------------------------------
   app_title = "Tobacco Policy DST",   # sidebar title and the header of the one-page summary
   logo_alt = "University of Pittsburgh",   # description of the logo for screen readers
   sidebar_reset = "Reset to defaults",   # sidebar button
-
+  
   # ------------------------------------------------------------------
   #  NAVIGATION BUTTONS, POP-UP WINDOWS AND MESSAGES
   # ------------------------------------------------------------------
@@ -191,7 +191,7 @@ TXT <- list(
   missing_modal_title = "Some scores are still missing",
   missing_modal_one = "1 rating is still blank. Every policy needs a rating on every selected criterion before you can see the ranking.",
   missing_modal_many = "%d ratings are still blank. Every policy needs a rating on every selected criterion before you can see the ranking.",
-
+  
   # ------------------------------------------------------------------
   #  PAGE 1 - INTRODUCTION
   # ------------------------------------------------------------------
@@ -207,7 +207,7 @@ TXT <- list(
   intro_p2 = "In the tool, you'll work through sequential pages where you choose what criteria matter to your state, how important those criteria are, score policies using evidence and your own expertise.
   You are able to save your work, so you don't need to compete this all in one go. (IS THIS TRUE?)",
   intro_next_title = "What you'll do next",   # the numbered list itself is intro_timeline at the top of this file
-
+  
   # ------------------------------------------------------------------
   #  PAGE 2 - EXAMPLE USE CASE
   # ------------------------------------------------------------------
@@ -228,7 +228,7 @@ TXT <- list(
   
   example_5_title = "Review results.",   # bold lead-in
   example_5_text = "The team reviews the results of the exercise, which shows which policy option(s) are most aligned with their priorities and also scored the highest. This helps give them a transparent starting point for their strategic planning process.",
-
+  
   example_6_title = "Iterate as needed.",   # bold lead-in
   example_6_text = "After discussion, the team decides that they didn't give a high enough priority to 'public support for the policy'. They return to the tool, modify their priorities, and see how that changes their results.",
   
@@ -239,13 +239,13 @@ TXT <- list(
   policy_subtitle = "These are the policy options the tool is able to compare. If your state already has a policy, answer Yes and it will be left out of the comparison.",
   policy_have_question = "Does your state already have this policy?",   # the answer choices stay Yes / No
   policy_left_out_note = "Left out of the comparison — your state already has this policy.",
-
+  
   # ------------------------------------------------------------------
   #  PAGE 4 - CRITERIA
   # ------------------------------------------------------------------
   criteria_heading = "Which criteria matter to your state?",
   criteria_subtitle = "All 11 criteria, grouped by category. Toggle off anything not relevant to your state — it's dropped from weighting and scoring.",
-
+  
   # ------------------------------------------------------------------
   #  PAGE 5 - WEIGHTS
   # ------------------------------------------------------------------
@@ -261,7 +261,7 @@ TXT <- list(
   weights_left_many = "— %d points left to allocate",
   weights_over_one = "— 1 point over, take some back to balance",
   weights_over_many = "— %d points over, take some back to balance",
-
+  
   # ------------------------------------------------------------------
   #  PAGE 6 - SCORING
   # ------------------------------------------------------------------
@@ -279,7 +279,14 @@ TXT <- list(
   scoring_missing_many = "%d ratings are still needed before you can continue.",
   criteria_count_one = "1 criterion",   # under each group tab
   criteria_count_many = "%d criteria",   # under each group tab
-
+  
+  # ---- Scoring page: reverse-scored criteria ----
+  reverse_note_title = "The criteria in this group are rated in reverse",
+  reverse_note_text = "For these criteria, a HIGHER rating means a WORSE outcome for the policy while None is the best the outcome.",
+  reverse_hints = c(
+    industry_pushback = "High = strong pushback expected. None = no pushback expected.",
+    preemption = "High = local governments are blocked from stricter rules. None = they are free to act.",
+    budget = "High = a large net cost. None = no net cost, or savings."), 
   # ------------------------------------------------------------------
   #  PAGE 7 - RANKING (REPORT AND CHARTS)
   # ------------------------------------------------------------------
@@ -328,7 +335,7 @@ TXT <- list(
   btn_preview_print = "Preview & print",
   btn_one_page = "One-page summary",
   report_howto_reverse = "Three criteria run in reverse: for <strong>industry pushback</strong>, <strong>preemption</strong>, and <strong>net budgetary impact</strong>, a lower rating is the better outcome, so a policy rated “None” on these adds the most to its score, and “High” adds the least.",   # a little HTML is allowed here: <strong>bold</strong>
-
+  
   # ------------------------------------------------------------------
   #  PAGE 8 - WHAT TO DO NOW
   # ------------------------------------------------------------------
@@ -342,7 +349,25 @@ TXT <- list(
     "What scores are we really confident on?",
     "Who else needs to weigh in before we move from analysis to a recommendation?"
   ),   # the discussion prompts, one per line
-
+  # ------------------------------------------------------------------
+  #  PAGE 9 - References and contact page
+  # ------------------------------------------------------------------
+  
+  refs_heading = "References and contact",
+  refs_subtitle = "The sources behind this tool, and who to contact with questions.",
+  refs_box_title = "References",
+  refs_list = c(
+    "Author, A. (Year). Title of the source. <em>Journal or publisher</em>. <a href=\"https://example.org\" target=\"_blank\" rel=\"noopener\">Link</a>",
+    "[Add reference 2 here]",
+    "[Add reference 3 here]"
+  ),
+  contact_box_title = "Contact us",
+  contact_lines = c(
+    "<strong>[Name or team]</strong>",
+    "[Department, University of Pittsburgh]",
+    "Email: <a href=\"mailto:name@pitt.edu\">name@pitt.edu</a>",
+    "[Phone or website]"
+  ), 
   # ------------------------------------------------------------------
   #  ONE-PAGE SUMMARY (PRINTABLE SHEET)
   # ------------------------------------------------------------------
@@ -379,7 +404,7 @@ TXT <- list(
   op_footer_tag = "Policy comparison · 01",   # small tag at the bottom-right of the sheet
   op_behind_close = "%s is just <strong>%.2f points behind</strong>.",   # a little HTML is allowed here; %s = policy name, %.2f = the gap
   op_behind = "%s is <strong>%.2f points behind</strong>.",   # a little HTML is allowed here
-
+  
   # ------------------------------------------------------------------
   #  POP-UPS AND PRINT WINDOW (SHOWN BY THE BROWSER)
   # ------------------------------------------------------------------
@@ -389,6 +414,14 @@ TXT <- list(
   cheer_all_groups_done = "All groups rated. Great work, you are ready for the ranking!",   # pop-up after the last Scoring group is finished
   cheer_group_done = "Nice work! {group} is done. {left}.",   # pop-up after a Scoring group; keep {group} and {left}
   cheer_groups_left_one = "1 group to go",
-  cheer_groups_left_many = "{n} groups to go"   # keep {n}
+  cheer_groups_left_many = "{n} groups to go",  # keep {n}, 
+  
+  # ---- Boxed paragraph at the top of pages 4, 5 and 6 (leave the text "" to hide a box, can use \n in this section!!) ----
+  criteria_box_title = "About this page",
+  criteria_box_text = "Each criterion is a factor your team may weigh when comparing the policies. Turn off any that don't apply to your state; they will be left out of the weights and scores.",
+  weights_box_title = "About this page",
+  weights_box_text = "You have 100 points to share across your criteria. Give more points to the factors that matter most in your state. The box below shows how many points are left.",
+  scoring_box_title = "About this page",
+  scoring_box_text = "Rate every policy None, Low, Medium or High on each criterion, using local data, published evidence and your team's judgment.\n\nFor a few criteria a higher rating means a worse outcome for the policy; the tool adjusts those scores for you."
 )
 
