@@ -1,0 +1,13 @@
+name: mcda_-_dropdown_version
+title: MCDA - Dropdown Version
+username: aggeeloblack
+account: aggeeloblack
+server: connect.posit.cloud
+hostUrl: https://api.connect.posit.cloud/v1
+appId: 01a1dc87-e8bf-9182-6854-d77412bedb12
+bundleId:
+url: https://connect.posit.cloud/aggeeloblack/content/01a1dc87-e8bf-9182-6854-d77412bedb12
+version: 1
+asMultiple: FALSE
+asStatic: FALSE
+ignoredFiles: scores_data1.xlsx

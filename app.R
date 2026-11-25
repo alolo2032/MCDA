@@ -250,9 +250,9 @@ sg_card <- function(cid, pols, vals, weight, accent) {
   default_text <- TXT$dots_instruction
   div(class = "sg-card", style = sprintf("border-left-color:%s;", accent),
       div(class = "sg-card-info",
-          div(class = "sg-card-title", h3(cname), span(class = "sg-weight", sprintf(TXT$card_weight_badge, weight))),
+          div(class = "sg-card-title", h3(cname), span(class = "sg-weight", fill(TXT$card_weight_badge, weight))),
           p(class = "sg-instruction", `data-default` = default_text, default_text)),
-      div(class = "sg-plot", role = "group", `aria-label` = sprintf(TXT$card_aria, cname), stops))
+      div(class = "sg-plot", role = "group", `aria-label` = fill(TXT$card_aria, cname), stops))
 }
 
 # fill_tpl(): fills {name}-style placeholders in a piece of wording from content.R.
@@ -262,6 +262,25 @@ fill_tpl <- function(tpl, ...) {
   for (k in names(args)) tpl <- gsub(paste0("{", k, "}"), args[[k]], tpl, fixed = TRUE)
   tpl
 }
+
+# text_lines(): turns a piece of wording from content.R into page content that honors line
+# breaks. A web page ignores a plain "\n" (it just shows a space), so each "\n" is turned into a
+# real line break here: "\n" = new line, "\n\n" = a blank line between paragraphs.
+text_lines <- function(x) {
+  if (!is.character(x) || length(x) != 1 || is.na(x)) return(x)
+  pieces <- strsplit(x, "\n", fixed = TRUE)[[1]]
+  out <- list()
+  for (i in seq_along(pieces)) {
+    if (i > 1) out[[length(out) + 1]] <- tags$br()
+    out[[length(out) + 1]] <- pieces[i]
+  }
+  out
+}
+
+# fill(): like sprintf(), but stays quiet if the wording in content.R leaves out some of the
+# numbers or names the app offers (for example, you delete "out of a possible %d points").
+# Extra values are simply ignored. To pick a specific value, use %2$.2f (the second value) etc.
+fill <- function(template, ...) suppressWarnings(sprintf(template, ...))
 
 # ============================================================================
 #  SECTION 4 · THE ONE-PAGE SUMMARY SHEET  [S4]
@@ -302,31 +321,31 @@ op_summary <- function(contrib, n_criteria, left_out) {
   gap <- if (n > 1) score[1] - score[2] else NA_real_
   close_call <- length(top) == 1 && n > 1 && gap <= 0.15
   headline <- if (n == 1) {
-    sprintf(TXT$op_only_policy, totals$name[1])
+    fill(TXT$op_only_policy, totals$name[1])
   } else if (length(top) > 1) {
-    sprintf(TXT$op_tied, op_join(totals$name[top]))
+    fill(TXT$op_tied, op_join(totals$name[top]))
   } else if (close_call) {
-    sprintf(TXT$op_ahead_close, totals$name[1])
+    fill(TXT$op_ahead_close, totals$name[1])
   } else {
-    sprintf(TXT$op_ahead, totals$name[1])
+    fill(TXT$op_ahead, totals$name[1])
   }
   described <- if (length(top) > 1) top[length(top)] else min(2, n)
   rest <- if (described < n) seq(described + 1, n) else integer(0)
   lede_start <- if (n == 1) {
-    list(sprintf(TXT$op_scored_one, score[1]))
+    list(fill(TXT$op_scored_one, score[1]))
   } else if (length(top) > 1) {
-    list(sprintf(TXT$op_scored_tie, score[1]))
+    list(fill(TXT$op_scored_tie, score[1]))
   } else {
     list(HTML(sprintf(if (close_call) TXT$op_behind_close else TXT$op_behind, htmltools::htmlEscape(totals$name[2]), gap)))
   }
   rest_text <- if (length(rest) == 1) {
-    sprintf(paste0(" ", TXT$op_trails), totals$name[rest], score[rest])
+    fill(paste0(" ", TXT$op_trails), totals$name[rest], score[rest])
   } else if (length(rest) >= 2) {
     mids <- rest[-length(rest)]
     last <- rest[length(rest)]
-    sprintf(paste0(" ", TXT$op_follows_while),
-            paste(sprintf(TXT$op_follows, totals$name[mids], score[mids]), collapse = ", "),
-            totals$name[last], score[last])
+    fill(paste0(" ", TXT$op_follows_while),
+         paste(fill(TXT$op_follows, totals$name[mids], score[mids]), collapse = ", "),
+         totals$name[last], score[last])
   } else ""
   
   # ---- ranked bars, split into the three groups of criteria ----
@@ -363,13 +382,13 @@ op_summary <- function(contrib, n_criteria, left_out) {
   })
   
   crit_note <- if (n_criteria == nrow(criteria)) {
-    sprintf(TXT$op_based_all, n_criteria)
+    fill(TXT$op_based_all, n_criteria)
   } else {
-    sprintf(TXT$op_based_some, n_criteria, nrow(criteria))
+    fill(TXT$op_based_some, n_criteria, nrow(criteria))
   }
   left_note <- if (length(left_out) > 0) {
-    sprintf(paste0(" ", TXT$left_out_note),
-            if (length(left_out) == 1) TXT$left_out_it else TXT$left_out_them, paste(left_out, collapse = ", "))
+    fill(paste0(" ", TXT$left_out_note),
+         if (length(left_out) == 1) TXT$left_out_it else TXT$left_out_them, paste(left_out, collapse = ", "))
   } else ""
   today <- sub(" 0", " ", format(Sys.Date(), "%B %d, %Y"))
   
@@ -386,7 +405,7 @@ op_summary <- function(contrib, n_criteria, left_out) {
     tags$section(class = "op-comparison", `aria-label` = TXT$op_compare_title,
                  tags$div(class = "op-section-heading",
                           tags$div(tags$p(class = "op-eyebrow", TXT$op_weighted_results), tags$h2(TXT$op_compare_title)),
-                          tags$span(class = "op-maximum", sprintf(TXT$op_max_score, MAX_POSSIBLE))),
+                          tags$span(class = "op-maximum", fill(TXT$op_max_score, MAX_POSSIBLE))),
                  tags$div(class = "op-chart", bar_rows,
                           tags$div(class = "op-axis", tags$span("0"), tags$span("1"), tags$span("2"), tags$span("3"))),
                  tags$div(class = "op-legend",
@@ -456,7 +475,8 @@ glossify <- function(text) {
     }
     parts <- new_parts
   }
-  parts
+  # keep line breaks typed as \n in content.R
+  unlist(lapply(parts, function(p) if (is.character(p)) text_lines(p) else list(p)), recursive = FALSE)
 }
 
 # Small helper: a colored dot matching a criterion's legend/chart color, used
@@ -574,7 +594,7 @@ read_scores_file <- function(path) {
                         stringsAsFactors = FALSE, check.names = FALSE)
     if (nrow(df) == 0 || ncol(df) < 2) stop("The file needs at least one data row and two columns.")
     headers <- names(df)
-
+    
     pol_key <- norm_txt(policies$name)
     pol_id_key <- norm_txt(policies$id)
     match_policy <- function(x) {
@@ -588,7 +608,7 @@ read_scores_file <- function(path) {
       }
       if (is.na(i)) NA_character_ else policies$id[i]
     }
-
+    
     crit_key <- norm_txt(criteria$name)
     crit_id_key <- norm_txt(criteria$id)
     match_crit <- function(x) {
@@ -606,16 +626,16 @@ read_scores_file <- function(path) {
       }
       if (is.na(i)) NA_character_ else criteria$id[i]
     }
-
+    
     count_hits <- function(vals, f) sum(!is.na(vapply(vals, f, character(1), USE.NAMES = FALSE)))
-
+    
     hdr_pol <- vapply(headers, match_policy, character(1), USE.NAMES = FALSE)
     pol_in_col <- vapply(df, count_hits, numeric(1), f = match_policy)
-
+    
     matched <- list()
     unmatched_rows <- c()
     unmatched_cols <- c()
-
+    
     if (max(pol_in_col) > 0 && max(pol_in_col) >= sum(!is.na(hdr_pol))) {
       # Layout A: policies down the rows
       pc <- which.max(pol_in_col)
@@ -659,7 +679,7 @@ read_scores_file <- function(path) {
     } else {
       stop("Couldn't find any policy names (Flavor ban, ENDS tax, ENDS registry, T21 enforcement) in the rows or column headers.")
     }
-
+    
     list(matched = matched, unmatched_rows = unique(unmatched_rows),
          unmatched_cols = unmatched_cols, n = nrow(df))
   }, error = function(e) list(error = conditionMessage(e)))
@@ -785,6 +805,14 @@ window.DSTPrint = (function() {
 })();
 "
 
+# css_link(): links a style sheet from www/ and adds ?v=<last-edited time> to the address,
+# so browsers always load the newest copy after you edit or republish (otherwise a browser
+# can keep showing an old cached version of the CSS).
+css_link <- function(file) {
+  tags$link(rel = "stylesheet", type = "text/css",
+            href = paste0("www/", file, "?v=", as.integer(file.mtime(file.path("www", file)))))
+}
+
 # ============================================================================
 #  SECTION 10 · THE PAGE FRAME (UI)  [S10]
 #  Loads the style sheets from www/, the scripts, and the sidebar.
@@ -793,7 +821,7 @@ window.DSTPrint = (function() {
 ui <- page_fillable(
   theme = bs_theme(version = 5, primary = "#003594", base_font = font_google("Inter")),
   tags$head(
-    tags$link(rel = "stylesheet", type = "text/css", href = "www/styles.css"),
+    css_link("styles.css"),
     tags$script(HTML(DST_TEXT_JS)),
     tags$script(HTML(DST_PRINT_JS)),
     tags$script(HTML("
@@ -813,9 +841,9 @@ ui <- page_fillable(
     tags$link(rel = "stylesheet",
               href = paste0("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&",
                             "family=Newsreader:opsz,wght@6..72,600&display=swap")),
-    tags$link(rel = "stylesheet", type = "text/css", href = "www/components.css"),
-    tags$link(rel = "stylesheet", type = "text/css", href = "www/one-page-summary.css"),
-    tags$link(rel = "stylesheet", type = "text/css", href = "www/scoring.css"),
+    css_link("components.css"),
+    css_link("one-page-summary.css"),
+    css_link("scoring.css"),
     tags$script(HTML("
       // Scoring page: show the criteria one group at a time (Data and evidence,
       // Logistical/process, ...). A group appears once every row in the groups above
@@ -1170,9 +1198,9 @@ server <- function(input, output, session) {
     }
     pct <- round(100 * (min(furthest() - 1L, n_pre) + rows_done) / (n_pre + length(ids)))
     cur <- match(current_step(), step_ids)
-    label <- if (cur == 1) TXT$progress_start else sprintf(TXT$progress_step, cur - 1, n - 1)
+    label <- if (cur == 1) TXT$progress_start else fill(TXT$progress_step, cur - 1, n - 1)
     div(class = "progress-corner",
-        title = sprintf(TXT$progress_tooltip, label, pct),
+        title = fill(TXT$progress_tooltip, label, pct),
         div(class = "progress-ring",
             style = sprintf("background: conic-gradient(#FFB81C %d%%, #E5E7EB 0);", pct),
             div(class = "progress-ring-inner",
@@ -1321,7 +1349,7 @@ server <- function(input, output, session) {
         current_step("scoring")
         showModal(modalDialog(
           title = TXT$missing_modal_title,
-          if (n_missing == 1) TXT$missing_modal_one else sprintf(TXT$missing_modal_many, n_missing),
+          if (n_missing == 1) TXT$missing_modal_one else fill(TXT$missing_modal_many, n_missing),
           easyClose = TRUE, footer = modalButton(TXT$btn_ok)
         ))
         return(invisible(FALSE))
@@ -1410,7 +1438,10 @@ server <- function(input, output, session) {
   # ---------------------------------------------------------------
   #  [S11] WEIGHTS PAGE PIECES
   # ---------------------------------------------------------------
-  output$weight_sliders <- renderUI({
+  # NOTE: the Weights and Scoring pages are built by plain functions (not separate outputs) and
+  # called from main_content below. That way each visit draws them fresh from `saved`, exactly like
+  # the Criteria page, instead of Shiny re-showing an old copy that overwrites the saved answers.
+  weight_sliders_ui <- function() {
     ids <- included_criteria()
     defaults <- start_weights(ids)   # saved weights if there are any, else the starting weights
     weights_ids(ids)
@@ -1468,7 +1499,7 @@ server <- function(input, output, session) {
       )
     }
     tagList(header, rows)
-  })
+  }
   
   output$weight_total_box <- renderUI({
     total <- weight_total()
@@ -1477,12 +1508,12 @@ server <- function(input, output, session) {
     status <- if (ok) {
       TXT$weights_balanced
     } else if (diff > 0) {
-      if (diff == 1) TXT$weights_left_one else sprintf(TXT$weights_left_many, diff)
+      if (diff == 1) TXT$weights_left_one else fill(TXT$weights_left_many, diff)
     } else {
-      if (abs(diff) == 1) TXT$weights_over_one else sprintf(TXT$weights_over_many, abs(diff))
+      if (abs(diff) == 1) TXT$weights_over_one else fill(TXT$weights_over_many, abs(diff))
     }
     div(class = paste("total-box", if (ok) "ok" else "warn", "total-box-sticky"),
-        sprintf(TXT$weights_total_line, total, status))
+        fill(TXT$weights_total_line, total, status))
   })
   
   # ---------------------------------------------------------------
@@ -1494,11 +1525,11 @@ server <- function(input, output, session) {
       div(class = "dst-hint", bs_icon("check-circle-fill"), paste0(" ", TXT$scoring_all_filled))
     } else {
       div(class = "report-summary-note", bs_icon("exclamation-diamond-fill"),
-          if (n == 1) TXT$scoring_missing_one else sprintf(TXT$scoring_missing_many, n))
+          if (n == 1) TXT$scoring_missing_one else fill(TXT$scoring_missing_many, n))
     }
   })
   
-  output$scoring_grid <- renderUI({
+  scoring_grid_ui <- function() {
     ids <- included_criteria()
     if (length(ids) == 0) return(div(class = "dst-hint", TXT$scoring_no_criteria))
     
@@ -1542,7 +1573,7 @@ server <- function(input, output, session) {
                   class = paste("sg-tab", if (gi == active_i) "active", if (group_done[[gi]]) "done", if (locked) "locked"),
                   `data-group` = gi, `aria-disabled` = if (locked) "true" else "false",
                   span(class = "sg-tab-num", gi),
-                  span(strong(cat_name), tags$small(if (n_crit == 1) TXT$criteria_count_one else sprintf(TXT$criteria_count_many, n_crit))),
+                  span(strong(cat_name), tags$small(if (n_crit == 1) TXT$criteria_count_one else fill(TXT$criteria_count_many, n_crit))),
                   span(class = "sg-tab-check", HTML("&#10003;")))
     }))
     
@@ -1552,19 +1583,19 @@ server <- function(input, output, session) {
       tags$section(
         class = "sg-panel", `data-group` = gi, hidden = if (gi != active_i) NA,
         div(class = "sg-panel-head",
-            div(span(class = "sg-kicker", sprintf(TXT$group_of, gi, n_groups)),
+            div(span(class = "sg-kicker", fill(TXT$group_of, gi, n_groups)),
                 h2(cat_name), p(SG_GROUP_TEXT[[cat_name]])),
             div(class = "sg-scale-key",
                 span(tags$i(class = "sg-key-dot sg-bg-unrated"), SG_STOPS[1]),
                 lapply(0:3, function(sc) span(tags$i(class = sprintf("sg-key-dot sg-bg-%d", sc)),
-                                              sprintf(TXT$scale_key_item, sc, SG_STOPS[sc + 2]))))),
+                                              fill(TXT$scale_key_item, sc, SG_STOPS[sc + 2]))))),
         div(class = "sg-card-list", lapply(groups[[gi]], function(cid) {
           vals <- vapply(pols, function(pid) cell_val(cid, pid), character(1))
           sg_card(cid, pols, vals, weights[[cid]], accent)
         })),
         div(class = "sg-foot",
             if (gi > 1) tags$button(type = "button", class = "btn btn-link sg-prev", TXT$group_prev) else div(),
-            span(sprintf(TXT$group_of, gi, n_groups)),
+            span(fill(TXT$group_of, gi, n_groups)),
             if (gi < n_groups) tags$button(type = "button", class = "btn btn-primary sg-next",
                                            disabled = if (!group_done[[gi]]) NA, TXT$group_next) else div())
       )
@@ -1574,7 +1605,7 @@ server <- function(input, output, session) {
         tags$script(HTML(sprintf(
           "window.DSTDoneCount = undefined; setTimeout(function() { if (window.DSTShowGroup) window.DSTShowGroup(%d); if (window.DSTChipInit) window.DSTChipInit(); if (window.DSTReveal) window.DSTReveal(); }, 60);",
           active_i - 1L))))
-  })
+  }
   
   # ---------------------------------------------------------------
   #  [S11] ONE-PAGE SUMMARY OUTPUT
@@ -1610,9 +1641,9 @@ server <- function(input, output, session) {
     top_seg$eff_score <- effective_score(top_seg$raw_score, top_seg$is_reverse)
     top_drivers <- head(top_seg$cname[top_seg$eff_score >= 2], 2)
     
-    headline <- sprintf(TXT$report_top,
-                        totals$policy_name[1], totals$weighted_contribution[1], MAX_POSSIBLE,
-                        if (length(top_drivers) > 0) sprintf(TXT$report_top_drivers, paste(top_drivers, collapse = TXT$join_and)) else "")
+    headline <- fill(TXT$report_top,
+                     totals$policy_name[1], totals$weighted_contribution[1], MAX_POSSIBLE,
+                     if (length(top_drivers) > 0) fill(TXT$report_top_drivers, paste(top_drivers, collapse = TXT$join_and)) else "")
     
     if (n_policies > 1) {
       low_pid <- totals$policy_id[n_policies]
@@ -1622,9 +1653,9 @@ server <- function(input, output, session) {
       low_seg$eff_score <- effective_score(low_seg$raw_score, low_seg$is_reverse)
       low_drags <- head(low_seg$cname[low_seg$eff_score == 1], 2)
       
-      headline <- paste0(headline, sprintf(paste0(" ", TXT$report_low),
-                                           totals$policy_name[n_policies], totals$weighted_contribution[n_policies], MAX_POSSIBLE,
-                                           if (length(low_drags) > 0) sprintf(TXT$report_low_drags, paste(low_drags, collapse = TXT$join_and)) else ""))
+      headline <- paste0(headline, fill(paste0(" ", TXT$report_low),
+                                        totals$policy_name[n_policies], totals$weighted_contribution[n_policies], MAX_POSSIBLE,
+                                        if (length(low_drags) > 0) fill(TXT$report_low_drags, paste(low_drags, collapse = TXT$join_and)) else ""))
     }
     
     # Flag it when the top score(s) are close enough that "highest" shouldn't
@@ -1637,11 +1668,11 @@ server <- function(input, output, session) {
       if (gap <= 0.15) {
         tied_names <- totals$policy_name[totals$weighted_contribution >= best - 0.15]
         closeness_note <- if (round(gap, 2) == 0) {
-          sprintf(TXT$report_tied,
-                  paste(tied_names, collapse = TXT$join_and))
+          fill(TXT$report_tied,
+               paste(tied_names, collapse = TXT$join_and))
         } else {
-          sprintf(TXT$report_close,
-                  paste(tied_names, collapse = TXT$join_and), gap)
+          fill(TXT$report_close,
+               paste(tied_names, collapse = TXT$join_and), gap)
         }
       }
     }
@@ -1652,19 +1683,19 @@ server <- function(input, output, session) {
     ids <- included_criteria()
     excluded_names <- criteria$name[!(criteria$id %in% ids)]
     inclusion_note <- if (length(excluded_names) == 0) {
-      sprintf(TXT$report_used_all, nrow(criteria))
+      fill(TXT$report_used_all, nrow(criteria))
     } else {
-      sprintf(TXT$report_used_some,
-              length(ids), nrow(criteria), paste(excluded_names, collapse = ", "),
-              if (length(excluded_names) == 1) TXT$was else TXT$were)
+      fill(TXT$report_used_some,
+           length(ids), nrow(criteria), paste(excluded_names, collapse = ", "),
+           if (length(excluded_names) == 1) TXT$was else TXT$were)
     }
     
     # Same idea for policies: say which ones were left out because the state
     # already has them.
     left_out <- policies$name[!(policies$id %in% included_policies())]
     policy_note <- if (length(left_out) > 0) {
-      sprintf(TXT$left_out_note,
-              if (length(left_out) == 1) TXT$left_out_it else TXT$left_out_them, paste(left_out, collapse = ", "))
+      fill(TXT$left_out_note,
+           if (length(left_out) == 1) TXT$left_out_it else TXT$left_out_them, paste(left_out, collapse = ", "))
     }
     
     div(class = "report-summary",
@@ -1708,9 +1739,9 @@ server <- function(input, output, session) {
       
       describe_item <- function(j) {
         if (seg$is_reverse[j]) {
-          sprintf(TXT$card_item_reverse, seg$cname[j], seg$label[j])
+          fill(TXT$card_item_reverse, seg$cname[j], seg$label[j])
         } else {
-          sprintf(TXT$card_item, seg$cname[j], seg$label[j])
+          fill(TXT$card_item, seg$cname[j], seg$label[j])
         }
       }
       
@@ -1731,8 +1762,8 @@ server <- function(input, output, session) {
         list(tags$li(class = "driver-empty", TXT$card_nothing_drag))
       neutral_items <- if (length(neutral_idx) > 0) lapply(neutral_idx, function(j) tags$li(describe_item(j))) else NULL
       
-      lead <- sprintf(TXT$card_lead,
-                      pname, rank, n_policies, if (tied) paste0(" ", TXT$card_tied) else "")
+      lead <- fill(TXT$card_lead,
+                   pname, rank, n_policies, if (tied) paste0(" ", TXT$card_tied) else "")
       
       table_rows <- lapply(seq_len(nrow(seg)), function(j) {
         cid <- seg$criterion_id[j]
@@ -1741,7 +1772,7 @@ server <- function(input, output, session) {
                   span(class = "legend-dot", style = sprintf("background:%s;", crit_colors[[cid]])),
                   seg$cname[j]),
           tags$td(class = "pr-td-rating", seg$label[j]),
-          tags$td(class = "pr-td-weight", sprintf(TXT$table_pts, seg$weight_pct[j])),
+          tags$td(class = "pr-td-weight", fill(TXT$table_pts, seg$weight_pct[j])),
           tags$td(class = "pr-td-contrib", sprintf("%.2f", seg$weighted_contribution[j]))
         )
       })
@@ -1836,7 +1867,7 @@ server <- function(input, output, session) {
                       style = sprintf("width:%.3f%%;", pct), segs_html)
               ),
               div(class = "rank-sub",
-                  sprintf(TXT$results_bar_sub, total, MAX_POSSIBLE)),
+                  fill(TXT$results_bar_sub, total, MAX_POSSIBLE)),
               div(id = cap_id, class = "rank-seg-caption")
           )
       )
@@ -1872,10 +1903,10 @@ server <- function(input, output, session) {
                    # ---------- PAGE 1 · INTRODUCTION  (wording: content.R) ----------
                    intro = tagList(
                      page_heading("compass", TXT$intro_heading),
-                     p(class = "dst-hint", TXT$intro_subtitle),
+                     p(class = "dst-hint", text_lines(TXT$intro_subtitle)),
                      div(class = "intro-lead",
-                         p(TXT$intro_p1),
-                         p(TXT$intro_p2)
+                         p(text_lines(TXT$intro_p1)),
+                         p(text_lines(TXT$intro_p2))
                      ),
                      div(class = "intro-checklist",
                          div(class = "intro-checklist-title", TXT$intro_next_title),
@@ -1894,27 +1925,27 @@ server <- function(input, output, session) {
                    # ---------- PAGE 2 · EXAMPLE USE CASE  (wording: content.R) ----------
                    example = tagList(
                      page_heading("signpost-split", TXT$example_heading),
-                     p(class = "dst-hint", TXT$example_subtitle),
+                     p(class = "dst-hint", text_lines(TXT$example_subtitle)),
                      div(class = "example-step",
                          span(class = "enum", "1"),
-                         div(strong(TXT$example_1_title), paste0(" ", TXT$example_1_text))),
+                         div(strong(TXT$example_1_title), text_lines(paste0(" ", TXT$example_1_text)))),
                      div(class = "example-step",
                          span(class = "enum", "2"),
-                         div(strong(TXT$example_2_title), paste0(" ", TXT$example_2_text))),
+                         div(strong(TXT$example_2_title), text_lines(paste0(" ", TXT$example_2_text)))),
                      div(class = "example-step",
                          span(class = "enum", "3"),
-                         div(strong(TXT$example_3_title), paste0(" ", TXT$example_3_text))),
+                         div(strong(TXT$example_3_title), text_lines(paste0(" ", TXT$example_3_text)))),
                      div(class = "example-step",
                          span(class = "enum", "4"),
-                         div(strong(TXT$example_4_title), paste0(" ", TXT$example_4_text))),
+                         div(strong(TXT$example_4_title), text_lines(paste0(" ", TXT$example_4_text)))),
                      div(class = "example-step",
                          span(class = "enum", "5"),
-                         div(strong(TXT$example_5_title), paste0(" ", TXT$example_5_text)))
+                         div(strong(TXT$example_5_title), text_lines(paste0(" ", TXT$example_5_text))))
                    ),
                    # ---------- PAGE 3 · POLICY DESCRIPTIONS  (wording: content.R) ----------
                    policy_desc = tagList(
                      page_heading("clipboard-data", TXT$policy_heading),
-                     p(class = "dst-hint", TXT$policy_subtitle),
+                     p(class = "dst-hint", text_lines(TXT$policy_subtitle)),
                      lapply(seq_len(nrow(policies)), function(i) {
                        pid <- policies$id[i]
                        has_it <- identical(isolate(have_policy[[pid]]), "Yes")
@@ -1933,7 +1964,7 @@ server <- function(input, output, session) {
                    # ---------- PAGE 4 · CRITERIA  (wording: content.R) ----------
                    criteria = tagList(
                      page_heading("check2-square", TXT$criteria_heading),
-                     p(class = "dst-hint", TXT$criteria_subtitle),
+                     p(class = "dst-hint", text_lines(TXT$criteria_subtitle)),
                      lapply(unique(criteria$category), function(cat) {
                        sub <- criteria[criteria$category == cat, ]
                        accent <- category_colors[[cat]]
@@ -1945,7 +1976,7 @@ server <- function(input, output, session) {
                            div(class = "criterion-toggle", style = sprintf("border-left-color:%s;", accent),
                                div(class = "criterion-toggle-main",
                                    div(class = "criterion-toggle-name", sub$name[i]),
-                                   div(class = "criterion-toggle-desc", sub$description[i])),
+                                   div(class = "criterion-toggle-desc", text_lines(sub$description[i]))),
                                tags$label(class = "switch-wrap",
                                           tags$input(type = "checkbox", id = paste0("switch_", cid),
                                                      checked = if (is.null(on_now) || isTRUE(on_now)) "checked"),
@@ -1958,17 +1989,17 @@ server <- function(input, output, session) {
                    # ---------- PAGE 5 · WEIGHTS  (wording: content.R) ----------
                    weights = tagList(
                      page_heading("sliders", TXT$weights_heading),
-                     p(class = "dst-hint", TXT$weights_subtitle),
+                     p(class = "dst-hint", text_lines(TXT$weights_subtitle)),
                      div(class = "weights-actions",
                          actionButton("reset_weights", tagList(bs_icon("arrow-counterclockwise"), TXT$weights_reset_button),
                                       class = "btn-outline-secondary btn-sm")),
                      uiOutput("weight_total_box"),
-                     uiOutput("weight_sliders")
+                     isolate(weight_sliders_ui())
                    ),
                    # ---------- PAGE 6 · SCORING  (wording: content.R) ----------
                    scoring = tagList(
                      page_heading("star-half", TXT$scoring_heading),
-                     p(class = "dst-hint", TXT$scoring_subtitle),
+                     p(class = "dst-hint", text_lines(TXT$scoring_subtitle)),
                      div(class = "evidence-reference",
                          div(class = "evidence-reference-title", TXT$scoring_evidence_title),
                          div(class = "evidence-pill-row",
@@ -1999,42 +2030,42 @@ server <- function(input, output, session) {
                          })
                      ),
                      uiOutput("scoring_status"),
-                     uiOutput("scoring_grid")
+                     isolate(scoring_grid_ui())
                    ),
                    # ---------- PAGE 7 · RANKING  (wording: content.R) ----------
                    results = tagList(div(id = "print-source-results",
-                     page_heading("bar-chart-line", TXT$report_heading),
-                     p(class = "dst-hint", paste0(TXT$report_generated, " "), format(Sys.Date(), "%B %d, %Y"),
-                       paste0(" ", TXT$report_generated_rest)),
-                     results_buttons(),
-                     uiOutput("report_summary"),
-                     div(class = "report-intro",
-                         div(class = "report-intro-title", TXT$report_howto_title),
-                         p(TXT$report_howto_1),
-                         p(sprintf(TXT$report_howto_2, MAX_POSSIBLE, MAX_POSSIBLE)),
-                         p(HTML(TXT$report_howto_reverse)),
-                         p(TXT$report_howto_4)
-                     ),
-                     uiOutput("policy_reports"),
-                     div(class = "results-chart-section",
-                         page_heading("bar-chart-line", TXT$report_chart_heading),
-                         p(class = "dst-hint", sprintf(TXT$report_chart_hint, MAX_POSSIBLE, MAX_POSSIBLE)),
-                         uiOutput("results_board")
-                     )
+                                         page_heading("bar-chart-line", TXT$report_heading),
+                                         p(class = "dst-hint", paste0(TXT$report_generated, " "), format(Sys.Date(), "%B %d, %Y"),
+                                           paste0(" ", TXT$report_generated_rest)),
+                                         results_buttons(),
+                                         uiOutput("report_summary"),
+                                         div(class = "report-intro",
+                                             div(class = "report-intro-title", TXT$report_howto_title),
+                                             p(text_lines(TXT$report_howto_1)),
+                                             p(fill(TXT$report_howto_2, MAX_POSSIBLE, MAX_POSSIBLE)),
+                                             p(HTML(TXT$report_howto_reverse)),
+                                             p(text_lines(TXT$report_howto_4))
+                                         ),
+                                         uiOutput("policy_reports"),
+                                         div(class = "results-chart-section",
+                                             page_heading("bar-chart-line", TXT$report_chart_heading),
+                                             p(class = "dst-hint", fill(TXT$report_chart_hint, MAX_POSSIBLE, MAX_POSSIBLE)),
+                                             uiOutput("results_board")
+                                         )
                    ),
                    div(id = "print-source-onepage", class = "print-source-hidden", uiOutput("onepage_summary"))
                    ),
                    # ---------- PAGE 8 · WHAT TO DO NOW  (wording: content.R) ----------
                    next_steps = tagList(
                      page_heading("flag", TXT$next_heading),
-                     p(class = "dst-hint", TXT$next_subtitle),
-                     p(TXT$next_lead),
+                     p(class = "dst-hint", text_lines(TXT$next_subtitle)),
+                     p(text_lines(TXT$next_lead)),
                      tagList(lapply(
                        TXT$next_steps_prompts,
                        function(txt) {
                          div(class = "discuss-item",
                              span(class = "discuss-icon-wrap", bs_icon("chat-left-text")),
-                             div(txt))
+                             div(text_lines(txt)))
                        }
                      ))
                    )
