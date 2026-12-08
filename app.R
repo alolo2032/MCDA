@@ -1613,7 +1613,7 @@ server <- function(input, output, session) {
   # ---------------------------------------------------------------
   #  [S11] RANKING PAGE PIECES (summary box, policy cards, chart)
   # ---------------------------------------------------------------
-  output$report_summary <- renderUI({
+output$report_summary <- renderUI({
     contrib <- results()
     if (is.null(contrib)) return(NULL)
     
@@ -1622,46 +1622,49 @@ server <- function(input, output, session) {
     totals <- totals[order(-totals$weighted_contribution), ]
     n_policies <- nrow(totals)
     
-    # Headline: name the top and bottom scorer, each with its biggest driver.
-    top_pid  <- totals$policy_id[1]
-    top_seg  <- contrib[contrib$policy_id == top_pid, ]
-    top_seg  <- top_seg[order(-top_seg$weighted_contribution), ]
-    top_seg$cname <- criteria$name[match(top_seg$criterion_id, criteria$id)]
-    top_seg$eff_score <- effective_score(top_seg$raw_score, top_seg$is_reverse)
-    top_drivers <- head(top_seg$cname[top_seg$eff_score >= 2], 2)
+    # Policies tie when their scores are equal to two decimals (the same rule the ranking uses).
+    shown <- round(totals$weighted_contribution, 2)
+    top_rows <- which(shown == max(shown))
+    low_rows <- which(shown == min(shown))
+    all_tied <- n_policies > 1 && length(top_rows) == n_policies
     
-    headline <- fill(TXT$report_top,
-                     totals$policy_name[1], totals$weighted_contribution[1], MAX_POSSIBLE,
-                     if (length(top_drivers) > 0) fill(TXT$report_top_drivers, paste(top_drivers, collapse = TXT$join_and)) else "")
-    
-    if (n_policies > 1) {
-      low_pid <- totals$policy_id[n_policies]
-      low_seg <- contrib[contrib$policy_id == low_pid, ]
-      low_seg <- low_seg[order(low_seg$weighted_contribution), ]
-      low_seg$cname <- criteria$name[match(low_seg$criterion_id, criteria$id)]
-      low_seg$eff_score <- effective_score(low_seg$raw_score, low_seg$is_reverse)
-      low_drags <- head(low_seg$cname[low_seg$eff_score == 1], 2)
+    # Headline: who scored highest and lowest. A single highest or lowest policy also names its
+    # biggest drivers; if policies tie, the sentence just says that they tied.
+    if (all_tied) {
+      headline <- fill(TXT$report_all_tied, op_join(totals$policy_name),
+                       totals$weighted_contribution[1], MAX_POSSIBLE)
+    } else {
+      if (length(top_rows) > 1) {
+        headline <- fill(TXT$report_top_tied, op_join(totals$policy_name[top_rows]),
+                         totals$weighted_contribution[top_rows[1]], MAX_POSSIBLE)
+      } else {
+        top_pid  <- totals$policy_id[1]
+        top_seg  <- contrib[contrib$policy_id == top_pid, ]
+        top_seg  <- top_seg[order(-top_seg$weighted_contribution), ]
+        top_seg$cname <- criteria$name[match(top_seg$criterion_id, criteria$id)]
+        top_seg$eff_score <- effective_score(top_seg$raw_score, top_seg$is_reverse)
+        top_drivers <- head(top_seg$cname[top_seg$eff_score >= 2], 2)
+        
+        headline <- fill(TXT$report_top,
+                         totals$policy_name[1], totals$weighted_contribution[1], MAX_POSSIBLE,
+                         if (length(top_drivers) > 0) fill(TXT$report_top_drivers, paste(top_drivers, collapse = TXT$join_and)) else "")
+      }
       
-      headline <- paste0(headline, fill(paste0(" ", TXT$report_low),
-                                        totals$policy_name[n_policies], totals$weighted_contribution[n_policies], MAX_POSSIBLE,
-                                        if (length(low_drags) > 0) fill(TXT$report_low_drags, paste(low_drags, collapse = TXT$join_and)) else ""))
-    }
-    
-    # Flag it when the top score(s) are close enough that "highest" shouldn't
-    # be read as a clear-cut winner -- 0.15 points (5% of the 3-point maximum) is a judgment call,
-    # adjust here if your team wants a tighter or looser bar.
-    closeness_note <- NULL
-    if (n_policies > 1) {
-      best <- totals$weighted_contribution[1]
-      gap <- best - totals$weighted_contribution[2]
-      if (gap <= 0.15) {
-        tied_names <- totals$policy_name[totals$weighted_contribution >= best - 0.15]
-        closeness_note <- if (round(gap, 2) == 0) {
-          fill(TXT$report_tied,
-               paste(tied_names, collapse = TXT$join_and))
+      if (n_policies > 1) {
+        if (length(low_rows) > 1) {
+          headline <- paste0(headline, fill(paste0(" ", TXT$report_low_tied), op_join(totals$policy_name[low_rows]),
+                                            totals$weighted_contribution[low_rows[1]], MAX_POSSIBLE))
         } else {
-          fill(TXT$report_close,
-               paste(tied_names, collapse = TXT$join_and), gap)
+          low_pid <- totals$policy_id[n_policies]
+          low_seg <- contrib[contrib$policy_id == low_pid, ]
+          low_seg <- low_seg[order(low_seg$weighted_contribution), ]
+          low_seg$cname <- criteria$name[match(low_seg$criterion_id, criteria$id)]
+          low_seg$eff_score <- effective_score(low_seg$raw_score, low_seg$is_reverse)
+          low_drags <- head(low_seg$cname[low_seg$eff_score == 1], 2)
+          
+          headline <- paste0(headline, fill(paste0(" ", TXT$report_low),
+                                            totals$policy_name[n_policies], totals$weighted_contribution[n_policies], MAX_POSSIBLE,
+                                            if (length(low_drags) > 0) fill(TXT$report_low_drags, paste(low_drags, collapse = TXT$join_and)) else ""))
         }
       }
     }
@@ -1690,8 +1693,6 @@ server <- function(input, output, session) {
     div(class = "report-summary",
         div(class = "report-summary-title", TXT$at_a_glance),
         p(class = "report-summary-headline", headline),
-        if (!is.null(closeness_note))
-          div(class = "report-summary-note", bs_icon("exclamation-diamond-fill"), closeness_note),
         p(class = "report-summary-meta", inclusion_note),
         if (!is.null(policy_note)) p(class = "report-summary-meta", policy_note)
     )
