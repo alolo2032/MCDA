@@ -440,3 +440,6 @@ TXT <- list(
   restore_failed = "Sorry, that link could not be read, so you are starting from the beginning."
 )
 
+TXT$report_top_tied <- "%s tied for highest with %.2f out of %d points."
+TXT$report_low_tied <- "%s tied for lowest with %.2f out of %d points."
+TXT$report_all_tied <- "%s all tied with %.2f out of %d points."
