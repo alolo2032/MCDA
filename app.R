@@ -693,6 +693,11 @@ read_scores_file <- function(path) {
 
 step_ids    <- c("intro", "example", "policy_desc", "criteria", "weights", "scoring", "results", "next_steps")
 
+# DEMO SWITCH. TRUE  = show ONLY the Scoring page (no sidebar steps, progress wheel or Back/Next),
+#                      handy for showing the dot-plot scoring page on its own.
+#              FALSE = the full tool. Keep this FALSE in your real app.
+DEMO_SCORING_ONLY <- TRUE
+
 
 
 # ============================================================================
@@ -1099,12 +1104,12 @@ ui <- page_fillable(
       width = 250,
       bg = "#00205B",
       fg = "#DCE6F5",
-      uiOutput("toc"),
+      if (!DEMO_SCORING_ONLY) uiOutput("toc"),
       div(class = "sidebar-reset-wrap",
           actionButton("reset_app", tagList(bs_icon("arrow-counterclockwise"), TXT$sidebar_reset),
                        class = "btn-reset-sidebar"))
     ),
-    uiOutput("progress_ring"),
+    if (!DEMO_SCORING_ONLY) uiOutput("progress_ring"),
     uiOutput("main_content")
   )
 )
@@ -1117,13 +1122,13 @@ ui <- page_fillable(
 
 server <- function(input, output, session) {
   
-  current_step <- reactiveVal("intro")
+  current_step <- reactiveVal(if (DEMO_SCORING_ONLY) "scoring" else "intro")
   
   # How far into the tool this person has got (position in step_ids). Pages are
   # worked through in order: Next moves forward one page at a time, and you can
   # go back to -- or forward again to -- any page you have already reached, but
   # you can never skip ahead past it.
-  furthest <- reactiveVal(1L)
+  furthest <- reactiveVal(if (DEMO_SCORING_ONLY) length(step_ids) else 1L)
   
   # Tracks which criterion IDs already have a slider<->number sync observer
   # registered, so re-rendering the Weights page doesn't stack up duplicate
@@ -2087,7 +2092,7 @@ server <- function(input, output, session) {
                    } else div()
     )
     
-    div(class = "dst-card", body, nav_row)
+    div(class = "dst-card", body, if (!DEMO_SCORING_ONLY) nav_row)
   })
 }
 
