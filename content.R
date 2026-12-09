@@ -205,8 +205,8 @@ TXT <- list(
   After working through the tool, you'll end up with a ranked comparison of up to 4 policies that can help shape your planning and prioritization discussions.
   ",
   intro_p2 = "In the tool, you'll work through sequential pages where you choose what criteria matter to your state, how important those criteria are, score policies using evidence and your own expertise.
-  You are able to save your work, so you don't need to compete this all in one go.",
-  intro_next_title = "What you'll do next(hi!)",   # the numbered list itself is intro_timeline at the top of this file 
+  You are able to save your work, so you don't need to compete this all in one go. (IS THIS TRUE?)",
+  intro_next_title = "What you'll do next",   # the numbered list itself is intro_timeline at the top of this file
   
   # ------------------------------------------------------------------
   #  PAGE 2 - EXAMPLE USE CASE
