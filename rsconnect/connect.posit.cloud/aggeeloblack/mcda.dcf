@@ -1,0 +1,12 @@
+name: mcda
+title: MCDA
+username: aggeeloblack
+account: aggeeloblack
+server: connect.posit.cloud
+hostUrl: https://api.connect.posit.cloud/v1
+appId: 01a25c4a-9bb5-ce39-882c-5efa414c8e58
+bundleId:
+url:
+version: 1
+asMultiple: FALSE
+asStatic: FALSE
