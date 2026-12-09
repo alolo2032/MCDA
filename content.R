@@ -206,11 +206,7 @@ TXT <- list(
   ",
   intro_p2 = "In the tool, you'll work through sequential pages where you choose what criteria matter to your state, how important those criteria are, score policies using evidence and your own expertise.
   You are able to save your work, so you don't need to compete this all in one go.",
-<<<<<<< HEAD
   intro_next_title = "What you'll do next(hi!)",   # the numbered list itself is intro_timeline at the top of this file 
-=======
-  intro_next_title = "What you'll do next",   # the numbered list itself is intro_timeline at the top of this file
->>>>>>> 9cee0b12f425db75269f8d2fed068062fe8f08b8
   
   # ------------------------------------------------------------------
   #  PAGE 2 - EXAMPLE USE CASE
