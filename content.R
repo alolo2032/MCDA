@@ -53,10 +53,14 @@ policies <- data.frame(
   id   = c("flavor", "tax", "registry", "t21"),
   name = c("Flavor ban", "ENDS tax (10%)", "ENDS registry", "T21 enforcement"),
   description = c(
-    "A flavor ban would stop the sale of any tobacco product with flavors, including menthol.",
-    "A tax on ENDS products would increase the price of ENDS products using a tax. The specifics of the tax approach are left up to the state, but we assume that the tax would raise the cost of ENDS products by about 10%.",
+    "A flavor ban would stop the sale of any tobacco product with flavors, including menthol. Any tobacco product includes vaping/ENDS, cigarettes, and all other tobacco products.",
+    
+    "A tax on ENDS products would increase the price of ENDS products using a tax. The specifics of the tax approach are left up to the state (e.g., sales or excise tax), but we assume that the end result of the tax would be to raise the cost of ENDS products by about 10%. Depending on your context, this policy option could either focus on (1) creating a new tax, or (2) increasing an existing tax rate.",
+    
     "An ENDS registry would require tobacco retailers to only sell ENDS products that are FDA approved and exist in the registry.",
-    "Increasing Tobacco 21 enforcement would increase the number of random inspections conducted to fine tobacco retailers who sell to underage buyers. Tobacco 21 is a federal law that prevents the sale of tobacco to anyone under the age of 21, and most states also have their own, additional T21 policy."
+    
+    "Tobacco 21 (T21) is a federal law that prevents the sale of tobacco to anyone under the age of 21, and most states also have their own, additional T21 policy.
+    Depending on your context, this policy option could either focus on (1) enacting a state-level T21 or (2) increasing Tobacco 21 enforcement that would increase the number of random inspections conducted to fine tobacco retailers who sell to underage buyers."
   ),
   # Shown under "Evidence & notes" on the Policy descriptions page. Edit
   # these strings directly to fill them in -- use "\n" for a paragraph
@@ -210,7 +214,7 @@ TXT <- list(
   #  PAGE 2 - EXAMPLE USE CASE
   # ------------------------------------------------------------------
   example_heading = "Example use case",
-  example_subtitle = "A quick walkthrough of how you could use this tool.",
+  example_subtitle = "Here's a quick walkthrough of how you could use this tool.",
   
   example_1_title = "Strategic planning.",   # bold lead-in
   example_1_text = "A department is undertaking regular strategic planning and wants to consider prioritizing a policy that impact ENDS use in their state, but isn't sure how to decide between options like a flavor ban, tax, or stronger Tobacco 21 implementation.",
@@ -242,13 +246,13 @@ TXT <- list(
   #  PAGE 4 - CRITERIA
   # ------------------------------------------------------------------
   criteria_heading = "Which criteria matter to your state?",
-  criteria_subtitle = "All 11 criteria, grouped by category. Toggle off anything not relevant to your state — it's dropped from weighting and scoring.",
+  criteria_subtitle = "Toggle off anything not relevant to your state to drop it from subsequent parts of the tool.",
   
   # ------------------------------------------------------------------
   #  PAGE 5 - WEIGHTS
   # ------------------------------------------------------------------
-  weights_heading = "Allocate 100 points across your criteria",
-  weights_subtitle = "Points started from a survey of peers in state tobacco control — adjust freely. Unchecking a criterion on the previous page spreads its points evenly across the rest.",
+  weights_heading = "How much do those criteria matter?",
+  weights_subtitle = "You'll need to define how much each of the criteria you selected matter to your state.",
   weights_reset_button = "Reset weights to defaults",
   weights_col_slider = "Weight Slider",
   weights_col_value = "Weight Value",
@@ -264,7 +268,7 @@ TXT <- list(
   #  PAGE 6 - SCORING
   # ------------------------------------------------------------------
   scoring_heading = "Score each policy on each criterion",
-  scoring_subtitle = "None = 0, Low = 1, Medium = 2, High = 3. The tool converts these to numbers for the weighted sum. Any scores your team has already provided are pre-filled below; anything left blank (highlighted below) needs a rating chosen before the results will be complete.",
+  scoring_subtitle = "The final task is to 'score' each policy on the criteria you selected.",
   scoring_evidence_title = "Evidence — pick a policy to reference while you score it",
   scoring_all_filled = "All scores filled in — you're ready for the ranking.",
   scoring_no_criteria = "No criteria selected — go back and check at least one criterion.",
@@ -361,11 +365,11 @@ TXT <- list(
   ),
   contact_box_title = "Contact us",
   contact_lines = c(
-    "<strong>[Name or team]</strong>",
-    "[Department, University of Pittsburgh]",
-    "Email: <a href=\"mailto:name@pitt.edu\">name@pitt.edu</a>",
-    "[Phone or website]"
+    "<strong>Natalie Smith</strong>",
+    "[Department of Health Policy and Management, University of Pittsburgh]",
+    "Email: <a href=\"mailto:natsmith@pitt.edu\">natsmith@pitt.edu</a>"
   ), 
+  
   # ------------------------------------------------------------------
   #  ONE-PAGE SUMMARY (PRINTABLE SHEET)
   # ------------------------------------------------------------------
@@ -416,11 +420,16 @@ TXT <- list(
   
   # ---- Boxed paragraph at the top of pages 4, 5 and 6 (leave the text "" to hide a box, can use \n in this section!!) ----
   criteria_box_title = "About this page",
-  criteria_box_text = "Each criterion is a factor your team may weigh when comparing the policies. Turn off any that don't apply to your state; they will be left out of the weights and scores.",
+  criteria_box_text = "This page includes 11 criteria that our research team identified through conversations with people like you working in state tobacco control programs. 
+  \nIf any are not relevant to your state, you can toggle them off and they will be left out of the rest of the tool.",
+  
   weights_box_title = "About this page",
-  weights_box_text = "You have 100 points to share across your criteria. Give more points to the factors that matter most in your state. The box below shows how many points are left.",
+  weights_box_text = "This page now asks how much each of the criteria you selected matter to your state. You have 100 points to allocate across the criteria. 
+  \nWe've given you starting points, which were derived from a survey we did with 114 people like you working in state tobacco control programs. Give more points to the criteria that matter most in your state. The box below shows how many points are left.",
+  
   scoring_box_title = "About this page",
-  scoring_box_text = "Rate every policy None, Low, Medium or High on each criterion, using local data, published evidence and your team's judgment.\n\nFor a few criteria a higher rating means a worse outcome for the policy; the tool adjusts those scores for you.",
+  scoring_box_text = "On this page you now need to work through how each policy should be evaluated for each of the criteria you selected. We've done some for you, based on existing literature and evidence. You can see more about our sources below and in the 'References and contact' page. You can always change the pre-specified rankings. 
+  \nRate every policy None, Low, Medium or High on each criterion, using local data, published evidence and your team's judgment. For a few criteria a higher rating means a worse outcome for the policy; the tool adjusts those scores for you.",
   
 
   # ---------------------------------------------------------------------
