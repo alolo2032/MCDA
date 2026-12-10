@@ -1894,7 +1894,10 @@ output$report_summary <- renderUI({
                      p(class = "dst-hint", text_lines(TXT$intro_subtitle)),
                      div(class = "intro-lead",
                          p(text_lines(TXT$intro_p1)),
-                         p(text_lines(TXT$intro_p2))
+                         p(text_lines(TXT$intro_p2)),
+                         p(text_lines(TXT$intro_p3)), 
+                         p(text_lines(TXT$intro_p4)), 
+                         p(text_lines(TXT$intro_p5))
                      ),
                      div(class = "intro-checklist",
                          div(class = "intro-checklist-title", TXT$intro_next_title),
